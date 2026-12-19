@@ -41,7 +41,7 @@
       window.__earlyInitPromise = fetchJsonTimeout(
         window.API_ENDPOINT + "?action=init&userId=" + encodeURIComponent(earlyUid) +
         "&date=" + encodeURIComponent(today) + "&_t=" + Date.now(),
-        7000
+        10000
       ).catch(function () { return null; });
     } else {
       fetch(window.API_ENDPOINT + "?action=ping&_t=" + Date.now(), { cache: "no-store" }).catch(function () {});
@@ -53,7 +53,7 @@
     var ipTimer = setTimeout(function () {
       if (c1) c1.abort();
       if (c2) c2.abort();
-    }, 2000);
+    }, 2200);
     var ipv4Re = /^\d{1,3}(\.\d{1,3}){3}$/;
 
     var p1 = fetch("https://ipv4.icanhazip.com/", { cache: "no-store", signal: c1 ? c1.signal : undefined })
@@ -176,6 +176,8 @@ body {
     box-shadow: 0 2px 6px rgba(0,0,0,0.1);
     flex-shrink: 0;
     transition: background 0.2s;
+    cursor: pointer;
+    user-select: none;
 }
 .dashboard-card {
     background: var(--card-bg);
@@ -426,7 +428,7 @@ button:not(:disabled):active {
                 <div class="app-subtitle" id="headerDate">載入日期中...</div>
             </div>
         </div>
-        <div id="statusInfo">檢查中...</div>
+        <div id="statusInfo" title="點擊重新檢查狀態">檢查中...</div>
     </div>
 
     <!-- 打卡儀表板 -->
@@ -503,6 +505,10 @@ let cachedGeo = null;
 let cachedGeoAt = 0;
 let ipInflightPromise = null;
 let lastVisibilityCheckAt = 0;
+let syncReqSeq = 0;
+let syncAppliedSeq = 0;
+let initialRefreshChecked = false;
+let autoRecheckTimer = null;
 
 /* =========================================================
    工具函式（僅在時間值改變時寫入 DOM，降低重排）
@@ -569,7 +575,7 @@ async function ensureSwal() {
     return false;
 }
 
-async function fetchWithTimeout(url, options = {}, timeout = 8000) {
+async function fetchWithTimeout(url, options = {}, timeout = 10000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
@@ -624,7 +630,7 @@ async function preloadIP(forceRefresh = false) {
 
         const c1 = new AbortController();
         const c2 = new AbortController();
-        const timer = setTimeout(() => { c1.abort(); c2.abort(); }, 2000);
+        const timer = setTimeout(() => { c1.abort(); c2.abort(); }, 2200);
         const ipv4Re = /^\d{1,3}(\.\d{1,3}){3}$/;
 
         const fromIcanhaz = fetch("https://ipv4.icanhazip.com/", { signal: c1.signal, cache: "no-store" })
@@ -771,8 +777,18 @@ async function ensureChatWritePermission() {
 }
 
 /* =========================================================
-   單一合併請求：同時取得打卡權限 + 今日打卡紀錄
+   單一合併請求：同時取得打卡權限 + 今日打卡紀錄（含自動重試）
 ========================================================= */
+function scheduleAutoRecheck(delayMs) {
+    clearTimeout(autoRecheckTimer);
+    if (!window.userId || document.visibilityState !== "visible") return;
+    autoRecheckTimer = setTimeout(() => {
+        if (document.visibilityState === "visible" && window.userId && !isClocking) {
+            syncFullState(true);
+        }
+    }, delayMs);
+}
+
 async function fetchInitFromServer(uid, forceRefresh = false) {
     if (!uid) return null;
     if (!forceRefresh && window.__earlyInitPromise && window.__earlyUid === uid) {
@@ -780,25 +796,41 @@ async function fetchInitFromServer(uid, forceRefresh = false) {
         window.__earlyInitPromise = null;
         if (earlyData) return earlyData;
     }
-    const date = getTodayString();
-    const url = `${API_ENDPOINT}?action=init&userId=${encodeURIComponent(uid)}&date=${encodeURIComponent(date)}` +
-                (forceRefresh ? "&refresh=1" : "") + `&_t=${Date.now()}`;
-    const response = await fetchWithTimeout(url, {}, 7000);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
+
+    const doFetch = async () => {
+        const date = getTodayString();
+        const url = `${API_ENDPOINT}?action=init&userId=${encodeURIComponent(uid)}&date=${encodeURIComponent(date)}` +
+                    (forceRefresh ? "&refresh=1" : "") + `&_t=${Date.now()}`;
+        const response = await fetchWithTimeout(url, {}, 10000);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const json = await response.json();
+        if (!json || typeof json !== "object") throw new Error("invalid json");
+        return json;
+    };
+
+    try {
+        return await doFetch();
+    } catch (_) {
+        await new Promise(r => setTimeout(r, 400));
+        return await doFetch();
+    }
 }
 
-function applyServerState(ip, serverInitData) {
+function applyServerState(ip, serverInitData, isPartialCompanyUnlock = false) {
     const isCompany = isCompanyIP(ip);
     if (isCompany) {
+        clearTimeout(autoRecheckTimer);
         statusInfo.textContent = "有效打卡區";
         statusInfo.style.background = "#2ecc71";
         window.allowRemote = false;
         setButtonsLock(!window.userId, "上班", "下班");
+    } else if (isPartialCompanyUnlock) {
+        return;
     } else if (serverInitData) {
         const remoteAllowed = serverInitData.allowed === true;
         window.allowRemote = remoteAllowed;
         if (remoteAllowed) {
+            clearTimeout(autoRecheckTimer);
             statusInfo.textContent = "有效打卡區(異地)";
             statusInfo.style.background = "#2ecc71";
             setButtonsLock(false, "上班", "下班");
@@ -807,12 +839,13 @@ function applyServerState(ip, serverInitData) {
             statusInfo.textContent = "無效打卡區";
             statusInfo.style.background = "#e74c3c";
             setButtonsLock(true, "上班", "下班");
+            scheduleAutoRecheck(15000);
         }
     } else {
-        window.allowRemote = false;
-        statusInfo.textContent = "網路檢查失敗";
+        statusInfo.textContent = "連線逾時，重試中…";
         statusInfo.style.background = "#e67e22";
-        setButtonsLock(true, "上班", "下班");
+        setButtonsLock(true, "同步中…", "同步中…");
+        scheduleAutoRecheck(3000);
     }
 
     if (serverInitData && Array.isArray(serverInitData.records)) {
@@ -874,7 +907,7 @@ async function updateTodayRecords(forceRefresh = false) {
         const date = getTodayString();
         const url = `${API_ENDPOINT}?action=getToday&userId=${encodeURIComponent(window.userId)}&date=${encodeURIComponent(date)}` +
                     (forceRefresh ? "&refresh=1" : "") + `&_t=${Date.now()}`;
-        const response = await fetchWithTimeout(url, {}, 6000);
+        const response = await fetchWithTimeout(url, {}, 8000);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
         saveRecordsCache(window.userId, data);
@@ -889,8 +922,9 @@ async function updateTodayRecords(forceRefresh = false) {
 }
 
 function refreshTodayRecords() {
+    if (!window.userId || isClocking) return;
     syncBadge.textContent = "更新中...";
-    updateTodayRecords(true);
+    syncFullState(true);
 }
 
 /* =========================================================
@@ -906,7 +940,7 @@ function buildFlexMessages(record) {
 
     return [{
         type: "flex",
-        altText: `【打卡通知】${safeName} ${safeStatus}成功 (${safeDate} ${safeTime})`.slice(0, 400),
+        altText: `【打卡通知】${safeStatus}成功`,
         contents: {
             type: "bubble",
             header: {
@@ -939,7 +973,6 @@ function buildFlexMessages(record) {
 }
 
 async function sendSelfMessageWithRetry(record, maxRetries = 3) {
-    // 1. 若在開頁 0.5 秒內極速打卡，等待 liff.init() 完成避免競態失敗
     try {
         if (window.liffReadyPromise) await window.liffReadyPromise;
         if (!window.liffInitialized) await initLiffOnce();
@@ -959,7 +992,6 @@ async function sendSelfMessageWithRetry(record, maxRetries = 3) {
         return { sent: false, reason: "no_chat_context", contextType: ctx ? ctx.type : "none" };
     }
 
-    // 2. 修正為正確 API: liff.permission.query("chat_message.write")
     const permState = await ensureChatWritePermission();
     if (permState === "unavailable") {
         return { sent: false, reason: "permission_unavailable" };
@@ -1053,7 +1085,6 @@ async function showClockResultAndSendMsg(apiData, isMakeup, msgRecord, earlyMsgP
                            typeof liff.isApiAvailable === "function" && liff.isApiAvailable("shareTargetPicker");
     const liffUrl = `https://liff.line.me/${LIFF_ID}`;
 
-    // 直接覆蓋現有 Swal 實例，避免先 close 再 fire 的動畫閃爍延遲
     Swal.fire({
         icon: "success",
         title: isMakeup ? "🎉 補打卡成功！" : "🎉 打卡成功！",
@@ -1251,7 +1282,6 @@ async function performClockIn(status, customDate = "", customTime = "", isMakeup
                 isMakeup
             };
 
-            // ★ 打卡成功的同一毫秒立刻在背景發送 LIFF 訊息，不等待彈窗動畫
             const earlyMsgPromise = sendSelfMessageWithRetry(msgRecord, 3);
             await showClockResultAndSendMsg(apiData, isMakeup, msgRecord, earlyMsgPromise);
         } else {
@@ -1288,22 +1318,39 @@ async function performClockIn(status, customDate = "", customTime = "", isMakeup
 }
 
 /* =========================================================
-   極速併發初始化（不等 window.load，解析完立即啟動）
+   極速併發同步（IP 與 init 完全平行 + 序號保護 + 穿透快取重檢）
 ========================================================= */
 async function syncFullState(forceRefresh = false) {
-    const ipPromise = preloadIP(forceRefresh);
+    const seq = ++syncReqSeq;
     const uid = window.userId;
+    const ipPromise = preloadIP(forceRefresh);
 
-    if (uid) {
-        const ip = await ipPromise;
-        // 若命中公司 IP 且已有快取 userId，不等 init API 與 LIFF getProfile，立刻秒解鎖按鈕！
-        if (isCompanyIP(ip)) {
-            applyServerState(ip, null);
-        }
-        const serverData = await fetchInitFromServer(uid, forceRefresh).catch(() => null);
-        applyServerState(ip, serverData);
-    } else {
+    if (!uid) {
         await ipPromise;
+        return;
+    }
+
+    // 與 IP 偵測完全平行發起 init 請求，不循序卡頓
+    const serverPromise = fetchInitFromServer(uid, forceRefresh).catch(() => null);
+
+    const ip = await ipPromise;
+    if (seq < syncAppliedSeq) return;
+
+    if (isCompanyIP(ip)) {
+        syncAppliedSeq = seq;
+        applyServerState(ip, null, true);
+    }
+
+    const serverData = await serverPromise;
+    if (seq < syncAppliedSeq) return;
+    syncAppliedSeq = seq;
+
+    applyServerState(ip, serverData, false);
+
+    // 若開頁非強制檢查結果為未授權，自動補發一次 refresh=1 確認無後端快取殘留
+    if (!forceRefresh && serverData && serverData.allowed !== true && !isCompanyIP(ip) && !initialRefreshChecked) {
+        initialRefreshChecked = true;
+        syncFullState(true);
     }
 }
 
@@ -1315,10 +1362,8 @@ function bootstrap() {
     loadUserFromCache();
     const cachedId = window.userId;
 
-    // 有快取 userId 時，立刻平行比對公司 IP 秒解鎖並載入伺服器資料
     const earlySyncPromise = cachedId ? syncFullState(false).catch(() => {}) : Promise.resolve();
 
-    // LIFF 初始化與身分驗證（並於背景預檢 chat_message.write 權限）
     window.liffReadyPromise = (async () => {
         try {
             await initLiffOnce();
@@ -1327,7 +1372,7 @@ function bootstrap() {
                 return false;
             }
 
-            const [profile, ip] = await Promise.all([liff.getProfile(), preloadIP(false)]);
+            const profile = await liff.getProfile();
             const newUid = String(profile.userId || "").trim();
             const uidChanged = newUid !== cachedId;
 
@@ -1341,8 +1386,7 @@ function bootstrap() {
             }
 
             if (uidChanged || !cachedId) {
-                const serverData = await fetchInitFromServer(window.userId, false).catch(() => null);
-                applyServerState(ip, serverData);
+                await syncFullState(false);
             } else {
                 await earlySyncPromise;
             }
@@ -1363,8 +1407,16 @@ function bootstrap() {
 bootstrap();
 
 /* =========================================================
-   切回前景 / 網路恢復自動重整狀態
+   點擊狀態標籤 / 切回前景 / 網路恢復 自動重整狀態
 ========================================================= */
+statusInfo.addEventListener("click", () => {
+    if (window.userId && !isClocking) {
+        statusInfo.textContent = "重新檢查中…";
+        statusInfo.style.background = "#95a5a6";
+        syncFullState(true);
+    }
+});
+
 document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && window.userId && !isClocking) {
         const now = Date.now();
@@ -1372,6 +1424,8 @@ document.addEventListener("visibilitychange", () => {
             lastVisibilityCheckAt = now;
             syncFullState(true);
         }
+    } else {
+        clearTimeout(autoRecheckTimer);
     }
 });
 
