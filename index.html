@@ -347,6 +347,7 @@ const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbzz6Ha0g6qdHHIbDff
 const COMPANY_IPS = ["220.134.112.245", "114.34.60.48"];
 const MANAGERS = ["U76174e2a9654ab2c7b1f037b28cb6c86", "U7fdf4fbd467b9a93a23fac01ed03351b"];
 const LIFF_ID = "2008520938-4018BD8v";
+const ALLOWED_CHAT_TYPES = ["utou", "room", "group"];
 
 /* =========================================================
    DOM
@@ -368,6 +369,7 @@ window.userReady = false;
 window.allowRemote = false;
 window.userId = "";
 window.userName = "";
+window.liffInitialized = false;
 let isClocking = false;
 let cachedGeo = null;
 let cachedGeoAt = 0;
@@ -382,6 +384,13 @@ function escapeHtml(value) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
+}
+
+function sanitizeText(value, fallback, maxLen = 200) {
+    const cleaned = String(value ?? "")
+        .replace(/[\u0000-\u001F\u007F]/g, " ")
+        .trim();
+    return (cleaned || fallback).slice(0, maxLen);
 }
 
 function isCompanyIP(ip) {
@@ -505,6 +514,7 @@ function loadUserFromCache() {
 ========================================================= */
 async function initUser() {
     await liff.init({ liffId: LIFF_ID });
+    window.liffInitialized = true;
     if (!liff.isLoggedIn()) {
         liff.login();
         return false;
@@ -551,7 +561,7 @@ function applyServerState(ip, serverInitData) {
             statusInfo.textContent = "有效打卡區(異地)";
             statusInfo.style.background = "#2ecc71";
             setButtonsLock(false, "上班", "下班");
-            getGeoLocation(); // 背景預熱 GPS
+            getGeoLocation();
         } else {
             statusInfo.textContent = "無效打卡區";
             statusInfo.style.background = "#e74c3c";
@@ -642,70 +652,224 @@ async function updateTodayRecords() {
 }
 
 /* =========================================================
-   正確回覆 LIFF Flex Message（含環境/權限檢查與欄位防呆）
+   強化版 LIFF Flex Message 發送（含正確權限檢查、重試與純文字備援）
 ========================================================= */
-async function sendSelfMessage(record) {
+async function ensureChatWritePermission() {
+    if (!liff.permission || typeof liff.permission.query !== "function") {
+        return { ok: true };
+    }
     try {
-        if (typeof liff === "undefined" || !liff.isInClient()) {
-            return { sent: false, reason: "非 LINE App 內開啟" };
+        const perm = await liff.permission.query("chat_message.write");
+        if (perm.state === "granted") {
+            return { ok: true };
         }
-        const ctx = typeof liff.getContext === "function" ? liff.getContext() : null;
-        if (!ctx || !["utou", "room", "group"].includes(ctx.type)) {
-            return { sent: false, reason: `非聊天室開啟環境(${ctx ? ctx.type : "none"})` };
+        if (perm.state === "prompt" && typeof liff.permission.requestAll === "function") {
+            await liff.permission.requestAll();
+            const recheck = await liff.permission.query("chat_message.write");
+            return { ok: recheck.state === "granted", state: recheck.state };
         }
-        if (liff.permission && typeof liff.permission.getStatus === "function") {
-            const perm = await liff.permission.getStatus("chat_message.write");
-            if (perm && perm.state === "prompt" && typeof liff.permission.requestAll === "function") {
-                await liff.permission.requestAll();
-            } else if (perm && perm.state === "denied") {
-                return { sent: false, reason: "未授權 chat_message.write 權限" };
+        return { ok: false, state: perm.state };
+    } catch (err) {
+        console.warn("權限檢查異常:", err);
+        return { ok: true };
+    }
+}
+
+function buildFlexMessages(record) {
+    const safeName = sanitizeText(record.userName, "員工", 60);
+    const safeStatus = sanitizeText(record.status, "打卡", 20);
+    const safeDate = sanitizeText(record.date, getTodayString(), 30);
+    const safeTime = sanitizeText(record.time, "--:--:--", 30);
+    const safeNet = sanitizeText(record.netType, "公司網路", 40);
+    const headerColor = safeStatus === "下班" ? "#2ecc71" : "#3498db";
+
+    return [{
+        type: "flex",
+        altText: `【打卡通知】${safeName} ${safeStatus}成功 (${safeDate} ${safeTime})`.slice(0, 400),
+        contents: {
+            type: "bubble",
+            header: {
+                type: "box",
+                layout: "vertical",
+                backgroundColor: headerColor,
+                paddingAll: "14px",
+                contents: [{
+                    type: "text",
+                    text: `${safeName} ${safeStatus}打卡成功`,
+                    weight: "bold",
+                    size: "lg",
+                    color: "#ffffff",
+                    wrap: true
+                }]
+            },
+            body: {
+                type: "box",
+                layout: "vertical",
+                spacing: "sm",
+                paddingAll: "14px",
+                contents: [
+                    { type: "text", text: `狀態：${record.isMakeup ? safeStatus + " (補打卡)" : safeStatus}`, size: "md", color: "#2c3e50", wrap: true },
+                    { type: "text", text: `時間：${safeDate} ${safeTime}`, size: "md", color: "#2c3e50", wrap: true },
+                    { type: "text", text: `網路：${safeNet}`, size: "md", color: "#555555", wrap: true }
+                ]
             }
         }
+    }];
+}
 
-        const safeName = String(record.userName || "員工").trim() || "員工";
-        const safeStatus = String(record.status || "打卡").trim() || "打卡";
-        const safeDate = String(record.date || getTodayString()).trim() || getTodayString();
-        const safeTime = String(record.time || "--:--:--").trim() || "--:--:--";
-        const safeNet = String(record.netType || "公司網路").trim() || "公司網路";
-        const headerColor = safeStatus === "下班" ? "#2ecc71" : "#3498db";
+function buildTextFallbackMessages(record) {
+    const safeName = sanitizeText(record.userName, "員工", 60);
+    const safeStatus = sanitizeText(record.status, "打卡", 20);
+    const safeDate = sanitizeText(record.date, getTodayString(), 30);
+    const safeTime = sanitizeText(record.time, "--:--:--", 30);
+    const safeNet = sanitizeText(record.netType, "公司網路", 40);
 
-        await liff.sendMessages([{
-            type: "flex",
-            altText: `【打卡通知】${safeStatus}成功 (${safeDate} ${safeTime})`,
-            contents: {
-                type: "bubble",
-                header: {
-                    type: "box",
-                    layout: "vertical",
-                    backgroundColor: headerColor,
-                    paddingAll: "14px",
-                    contents: [{
-                        type: "text",
-                        text: `${safeName} ${safeStatus}打卡成功`,
-                        weight: "bold",
-                        size: "lg",
-                        color: "#ffffff",
-                        wrap: true
-                    }]
-                },
-                body: {
-                    type: "box",
-                    layout: "vertical",
-                    spacing: "sm",
-                    paddingAll: "14px",
-                    contents: [
-                        { type: "text", text: `狀態：${record.isMakeup ? safeStatus + " (補打卡)" : safeStatus}`, size: "md", color: "#2c3e50", wrap: true },
-                        { type: "text", text: `時間：${safeDate} ${safeTime}`, size: "md", color: "#2c3e50", wrap: true },
-                        { type: "text", text: `網路：${safeNet}`, size: "md", color: "#555555", wrap: true }
-                    ]
+    return [{
+        type: "text",
+        text: `【打卡通知】\n人員：${safeName}\n狀態：${record.isMakeup ? safeStatus + " (補打卡)" : safeStatus}\n時間：${safeDate} ${safeTime}\n網路：${safeNet}`
+    }];
+}
+
+async function sendSelfMessageWithRetry(record, maxRetries = 2) {
+    try {
+        if (typeof liff === "undefined") {
+            return { sent: false, reason: "sdk_missing" };
+        }
+        if (!window.liffInitialized) {
+            await liff.init({ liffId: LIFF_ID });
+            window.liffInitialized = true;
+        }
+        if (!liff.isInClient()) {
+            return { sent: false, reason: "not_in_client" };
+        }
+        if (!liff.isLoggedIn() || !liff.getAccessToken()) {
+            return { sent: false, reason: "token_expired" };
+        }
+
+        const ctx = typeof liff.getContext === "function" ? liff.getContext() : null;
+        if (!ctx || !ALLOWED_CHAT_TYPES.includes(ctx.type)) {
+            return { sent: false, reason: "no_chat_context", detail: ctx ? ctx.type : "none" };
+        }
+
+        const perm = await ensureChatWritePermission();
+        if (!perm.ok) {
+            return { sent: false, reason: perm.state === "unavailable" ? "scope_unavailable" : "permission_denied", detail: perm.state };
+        }
+
+        const flexMessages = buildFlexMessages(record);
+        const textMessages = buildTextFallbackMessages(record);
+        let triedTextFallback = false;
+        let lastErr = null;
+
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                await liff.sendMessages(flexMessages);
+                return { sent: true };
+            } catch (err) {
+                lastErr = err;
+                const errCode = String(err?.code || "");
+                const errMsg = String(err?.message || err || "");
+
+                if ((errCode === "400" || errCode === "INVALID_ARGUMENT") && !triedTextFallback) {
+                    triedTextFallback = true;
+                    try {
+                        await liff.sendMessages(textMessages);
+                        return { sent: true, fallbackText: true };
+                    } catch (fallbackErr) {
+                        lastErr = fallbackErr;
+                    }
+                }
+
+                if (errCode === "401" || errCode === "UNAUTHORIZED" || /token|unauthorized/i.test(errMsg)) {
+                    return { sent: false, reason: "token_expired", detail: `${errCode} ${errMsg}`.trim() };
+                }
+
+                if (errCode === "403" || errCode === "FORBIDDEN" || /permission|grant/i.test(errMsg)) {
+                    return { sent: false, reason: "forbidden_context", detail: `${errCode} ${errMsg}`.trim() };
+                }
+
+                if (attempt < maxRetries) {
+                    await new Promise(r => setTimeout(r, 350 * (attempt + 1)));
                 }
             }
-        }]);
-        return { sent: true };
+        }
+
+        return {
+            sent: false,
+            reason: "send_failed",
+            detail: `${lastErr?.code || ""} ${lastErr?.message || ""}`.trim()
+        };
     } catch (error) {
-        console.warn("LIFF 訊息發送失敗:", error);
-        return { sent: false, reason: error?.message || "發送失敗" };
+        return { sent: false, reason: "send_failed", detail: error?.message || "發送異常" };
     }
+}
+
+function updateMsgStatusBox(res, msgRecord) {
+    const statusBox = document.getElementById("msgSendStatus");
+    if (!statusBox) return;
+
+    const btnStyle = "margin-top:8px;padding:6px 14px;font-size:13px;font-weight:bold;color:#fff;background:#e67e22;border:none;border-radius:6px;cursor:pointer;";
+
+    if (res.sent) {
+        statusBox.style.background = "#ecfdf5";
+        statusBox.style.color = "#047857";
+        statusBox.innerHTML = "✅ LINE 打卡通知已送出";
+        setTimeout(() => { if (Swal.isVisible()) Swal.close(); }, 1300);
+        return;
+    }
+
+    if (res.reason === "not_in_client" || res.reason === "no_chat_context") {
+        statusBox.style.background = "#fef3c7";
+        statusBox.style.color = "#92400e";
+        statusBox.innerHTML = "ℹ️ 請從 LINE 聊天室直接開啟，才能自動回傳打卡通知";
+        Swal.update({ showConfirmButton: true, confirmButtonText: "確定", allowOutsideClick: true });
+        return;
+    }
+
+    if (res.reason === "scope_unavailable") {
+        statusBox.style.background = "#fef2f2";
+        statusBox.style.color = "#b91c1c";
+        statusBox.innerHTML = "⚠️ 後台 LIFF 尚未開啟 chat_message.write 權限（打卡已記錄）";
+        Swal.update({ showConfirmButton: true, confirmButtonText: "確定", allowOutsideClick: true });
+        return;
+    }
+
+    if (res.reason === "forbidden_context") {
+        statusBox.style.background = "#fef3c7";
+        statusBox.style.color = "#92400e";
+        statusBox.innerHTML = `⚠️ 無法發送 LINE 通知（打卡已記錄）<br><span style="font-size:12px;">請勿從「Keep／最近使用／重整」開啟，請由聊天室重新進入。</span>`;
+        Swal.update({ showConfirmButton: true, confirmButtonText: "確定", allowOutsideClick: true });
+        return;
+    }
+
+    if (res.reason === "token_expired") {
+        statusBox.style.background = "#fef2f2";
+        statusBox.style.color = "#b91c1c";
+        statusBox.innerHTML = `⚠️ 頁面久置授權已過期（打卡已記錄）<br><button id="btnReloadPage" style="${btnStyle}">重新載入頁面</button>`;
+        const reloadBtn = document.getElementById("btnReloadPage");
+        if (reloadBtn) reloadBtn.onclick = () => location.reload();
+        Swal.update({ showConfirmButton: true, confirmButtonText: "關閉", allowOutsideClick: true });
+        return;
+    }
+
+    const label = res.reason === "permission_denied"
+        ? "⚠️ 尚未授權「傳送訊息至聊天室」（打卡已記錄）"
+        : `⚠️ LINE 通知傳送失敗（打卡已記錄）${res.detail ? `<div style="font-size:11px;opacity:0.8;margin-top:2px;">(${escapeHtml(res.detail)})</div>` : ""}`;
+
+    statusBox.style.background = "#fef2f2";
+    statusBox.style.color = "#b91c1c";
+    statusBox.innerHTML = `${label}<br><button id="btnRetryLineMsg" style="${btnStyle}">${res.reason === "permission_denied" ? "授權並重試" : "重試傳送通知"}</button>`;
+
+    const retryBtn = document.getElementById("btnRetryLineMsg");
+    if (retryBtn) {
+        retryBtn.onclick = async () => {
+            retryBtn.disabled = true;
+            retryBtn.textContent = "傳送中...";
+            const retryRes = await sendSelfMessageWithRetry(msgRecord, 1);
+            updateMsgStatusBox(retryRes, msgRecord);
+        };
+    }
+    Swal.update({ showConfirmButton: true, confirmButtonText: "關閉", allowOutsideClick: true });
 }
 
 /* =========================================================
@@ -853,27 +1017,36 @@ async function performClockIn(status, customDate = "", customTime = "", isMakeup
         const isSuccess = apiData?.success === true || message.includes("成功") || message.includes("更新");
         if (isSuccess) {
             const netType = isMakeup ? "補打卡" : (isCompanyIP(ip) ? "公司網路" : "異地打卡(GPS)");
-            const sendPromise = sendSelfMessage({
+            const msgRecord = {
                 userName: window.userName,
                 status,
                 date: apiData.date,
                 time: apiData.time,
                 netType,
                 isMakeup
-            });
-            const alertPromise = Swal.fire({
+            };
+
+            Swal.fire({
                 icon: "success",
                 title: isMakeup ? "🎉 補打卡成功！" : "🎉 打卡成功！",
-                html: `<div style="font-size:16px;margin-top:8px;"><strong>打卡時間：</strong><br><span style="color:#2980b9;font-size:18px;font-weight:bold;">${escapeHtml(apiData.date || "")} ${escapeHtml(apiData.time || "")}</span></div>`,
+                html: `
+                    <div style="font-size:16px;margin-top:8px;">
+                        <strong>打卡時間：</strong><br>
+                        <span style="color:#2980b9;font-size:18px;font-weight:bold;">${escapeHtml(apiData.date || "")} ${escapeHtml(apiData.time || "")}</span>
+                    </div>
+                    <div id="msgSendStatus" style="margin-top:12px;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.5;background:#f1f5f9;color:#475569;">
+                        ⏳ 正在傳送 LINE 打卡通知...
+                    </div>
+                `,
                 showConfirmButton: false,
-                timer: 1600,
+                allowOutsideClick: false,
+                allowEscapeKey: false,
                 backdrop: "rgba(0,0,0,0.5)",
                 customClass: { popup: "custom-swal-popup" }
             });
-            const [msgRes] = await Promise.all([sendPromise, alertPromise]);
-            if (msgRes && !msgRes.sent && typeof liff !== "undefined" && liff.isInClient()) {
-                console.info("LIFF 訊息未送出原因:", msgRes.reason);
-            }
+
+            const msgRes = await sendSelfMessageWithRetry(msgRecord, 2);
+            updateMsgStatusBox(msgRes, msgRecord);
         } else {
             await Swal.fire({
                 icon: "error",
