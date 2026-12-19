@@ -19,12 +19,14 @@
   <link rel="preload" href="https://static.line-scdn.net/liff/edge/2/sdk.js" as="script">
   <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-  <!-- t=0ms：不等 DOM 與外部腳本下載，立刻喚醒 GAS 並搶發即時權限檢查 -->
+  <!-- t=0ms：使用專屬 LIFF_ID 的快取，立刻喚醒 GAS 並搶發即時權限檢查 -->
   <script>
     (function() {
+      // ★ 若你的新 GAS 部署網址為 AKfycbzz6Ha0...，請同步替換這裡與下方主程式的 API_ENDPOINT
       var api = "https://script.google.com/macros/s/AKfycbyBsvjs5SEXjCFYMaW-9GRF2oi7dNf6EU61N-TWtC6QmmTwBSqgS9XVCHqQdGCsL5FA/exec";
+      var liffId = "2008520938-4018BD8v";
       var uid = "";
-      try { uid = localStorage.getItem("cached_userId") || ""; } catch (_) {}
+      try { uid = localStorage.getItem("cached_userId_" + liffId) || ""; } catch (_) {}
       if (uid) {
         window.__earlyRemoteUid = uid;
         window.__earlyRemotePromise = fetch(
@@ -484,13 +486,20 @@
   <!-- 畫面骨架完成後再引入並執行 SDK，確保 0ms 首屏渲染 -->
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script>
-    const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbxYo5yPSME1R3Hi70ahqEqx3haac2D3FTDGDGY7BEByNImAOMfq9Ej2eOhq9tGg8fG4/exec";
+    // ★ 請確認此網址與上方 <head> 及已部署新版本的 GAS 一致
+    const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbx61-z1wLOqdbABNi2u0BxTmcqJKfkTPeeamsJE7hJzj307f6kruGXYeBewhb6E-GR9/exec";
     const COMPANY_IPS  = ["220.134.112.245", "114.34.60.48"];
     const MANAGERS = ["U76174e2a9654ab2c7b1f037b28cb6c86", "U7fdf4fbd467b9a93a23fac01ed03351b"];
     const LIFF_ID = "2008520938-4018BD8v";
 
+    // 以 LIFF_ID 隔離所有快取鍵值，防止同網域不同 LIFF 互相覆蓋 userId
+    const USER_ID_KEY = `cached_userId_${LIFF_ID}`;
+    const USER_NAME_KEY = `cached_userName_${LIFF_ID}`;
+    const USER_PIC_KEY = `cached_pictureUrl_${LIFF_ID}`;
+    const RECORDS_CACHE_KEY = `cached_records_${LIFF_ID}`;
+    const REMOTE_CACHE_KEY = `cached_allowRemote_${LIFF_ID}`;
     const IP_CACHE_KEY = "myIPData";
-    const RECORDS_CACHE_KEY = "cached_today_records_v2";
+
     const IP_TTL_MS = 60 * 1000;
     const GEO_TTL_MS = 60 * 1000;
 
@@ -708,15 +717,29 @@
     }
 
     function loadUserFromCache() {
-      const cachedUserId = localStorage.getItem("cached_userId");
-      const cachedUserName = localStorage.getItem("cached_userName");
-      const cachedPictureUrl = localStorage.getItem("cached_pictureUrl");
+      const cachedUserId = localStorage.getItem(USER_ID_KEY);
+      const cachedUserName = localStorage.getItem(USER_NAME_KEY);
+      const cachedPictureUrl = localStorage.getItem(USER_PIC_KEY);
       if (cachedUserId) {
         window.userId = cachedUserId;
         window.userName = cachedUserName || "使用者";
         userInfo.textContent = `${window.userName} 您好`;
         renderUserAvatar(window.userName, cachedPictureUrl);
         btnApprove.style.display = MANAGERS.includes(window.userId) ? "block" : "none";
+
+        // 若上次已驗證過異地特許，開頁 0ms 先秒開顯示綠燈，同時背景向 GAS 核實最新狀態
+        try {
+          const rawRemote = localStorage.getItem(REMOTE_CACHE_KEY);
+          if (rawRemote) {
+            const parsedRemote = JSON.parse(rawRemote);
+            if (parsedRemote && parsedRemote.userId === cachedUserId && parsedRemote.allowed === true) {
+              window.allowRemote = true;
+              window.areaReady = true;
+              statusInfo.textContent = "有效打卡區(異地)";
+              statusInfo.style.background = "#2ecc71";
+            }
+          }
+        } catch (_) {}
       }
 
       try {
@@ -829,6 +852,16 @@
       }
 
       window.areaStatusError = isCheckError;
+
+      if (!isCompany && !isCheckError && window.userId) {
+        try {
+          if (allowRemote) {
+            localStorage.setItem(REMOTE_CACHE_KEY, JSON.stringify({ userId: window.userId, allowed: true, ts: Date.now() }));
+          } else {
+            localStorage.removeItem(REMOTE_CACHE_KEY);
+          }
+        } catch (_) {}
+      }
 
       if (isCompany) {
         clearTimeout(autoRecheckTimer);
@@ -1490,16 +1523,17 @@
               const newName = profile.displayName || "使用者";
               window.userName = newName;
               userInfo.textContent = `${newName} 您好`;
-              localStorage.setItem("cached_userName", newName);
+              localStorage.setItem(USER_NAME_KEY, newName);
 
               if (profile.pictureUrl) {
-                localStorage.setItem("cached_pictureUrl", profile.pictureUrl);
+                localStorage.setItem(USER_PIC_KEY, profile.pictureUrl);
               }
-              renderUserAvatar(newName, profile.pictureUrl || localStorage.getItem("cached_pictureUrl"));
+              renderUserAvatar(newName, profile.pictureUrl || localStorage.getItem(USER_PIC_KEY));
 
               if (newUid !== cachedUid) {
                 window.userId = newUid;
-                localStorage.setItem("cached_userId", newUid);
+                localStorage.setItem(USER_ID_KEY, newUid);
+                localStorage.removeItem(REMOTE_CACHE_KEY);
                 btnApprove.style.display = MANAGERS.includes(newUid) ? "block" : "none";
                 await Promise.allSettled([updateStatus(true), updateTodayRecords(true)]);
               }
@@ -1513,11 +1547,11 @@
           window.userId = profile.userId;
           window.userName = profile.displayName || "使用者";
           userInfo.textContent = `${window.userName} 您好`;
-          localStorage.setItem("cached_userId", window.userId);
-          localStorage.setItem("cached_userName", window.userName);
+          localStorage.setItem(USER_ID_KEY, window.userId);
+          localStorage.setItem(USER_NAME_KEY, window.userName);
 
           if (profile.pictureUrl) {
-            localStorage.setItem("cached_pictureUrl", profile.pictureUrl);
+            localStorage.setItem(USER_PIC_KEY, profile.pictureUrl);
           }
           renderUserAvatar(window.userName, profile.pictureUrl || "");
 
