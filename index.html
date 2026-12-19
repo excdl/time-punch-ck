@@ -19,7 +19,7 @@
   <link rel="preload" href="https://static.line-scdn.net/liff/edge/2/sdk.js" as="script">
   <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-  <!-- t=0ms：不等 DOM 與外部腳本下載，立刻喚醒 GAS 並搶發權限檢查 -->
+  <!-- t=0ms：不等 DOM 與外部腳本下載，立刻喚醒 GAS 並搶發即時權限檢查 -->
   <script>
     (function() {
       var api = "https://script.google.com/macros/s/AKfycbyBsvjs5SEXjCFYMaW-9GRF2oi7dNf6EU61N-TWtC6QmmTwBSqgS9XVCHqQdGCsL5FA/exec";
@@ -28,7 +28,7 @@
       if (uid) {
         window.__earlyRemoteUid = uid;
         window.__earlyRemotePromise = fetch(
-          api + "?action=checkRemote&userId=" + encodeURIComponent(uid) + "&_t=" + Date.now(),
+          api + "?action=checkRemote&userId=" + encodeURIComponent(uid) + "&refresh=1&_t=" + Date.now(),
           { cache: "no-store" }
         )
           .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -364,7 +364,7 @@
       text-decoration: none;
     }
 
-    /* Loading（60fps rAF 平滑倒數圈） */
+    /* Loading（60fps rAF 進度圈 + 中央倒數數字） */
     #countdownWrapper {
       display: none;
       position: fixed;
@@ -378,26 +378,43 @@
       align-items: center;
       transform: translateZ(0);
     }
-    #countdownWrapper svg {
+    .ring-box {
+      position: relative;
+      width: 110px;
+      height: 110px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       transform: translateZ(0);
+    }
+    #countdownNumber {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      font-weight: 700;
+      color: #1e293b;
+      font-family: "Courier New", Courier, monospace;
     }
     #circleProgress {
       fill: none;
-      stroke-width: 12;
+      stroke-width: 10;
       stroke-linecap: round;
       will-change: stroke-dashoffset;
     }
     #countdownText {
       margin-top: 15px;
-      font-size: 17px;
+      font-size: 18px;
       font-weight: bold;
-      color: #2c3e50;
+      color: #0f172a;
       text-align: center;
     }
     .loading-sub {
-      margin-top: 8px;
+      margin-top: 6px;
       font-size: 13px;
-      color: #7f8c8d;
+      color: #64748b;
     }
 
     @media (max-width: 360px) {
@@ -453,18 +470,21 @@
 
   <!-- Loading 遮罩 -->
   <div id="countdownWrapper">
-    <svg width="120" height="120" viewBox="0 0 120 120">
-      <circle cx="60" cy="60" r="50" stroke="#eeeeee" stroke-width="12" fill="none"></circle>
-      <circle id="circleProgress" cx="60" cy="60" r="50" stroke="#3498db" stroke-width="12" fill="none" transform="rotate(-90 60 60)"></circle>
-    </svg>
-    <div id="countdownText">打卡中...</div>
-    <div class="loading-sub">請勿關閉此頁面</div>
+    <div class="ring-box">
+      <svg width="110" height="110" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="50" stroke="#e2e8f0" stroke-width="10" fill="none"></circle>
+        <circle id="circleProgress" cx="60" cy="60" r="50" stroke="#3498db" stroke-width="10" fill="none" transform="rotate(-90 60 60)"></circle>
+      </svg>
+      <div id="countdownNumber">3</div>
+    </div>
+    <div id="countdownText">打卡處理中...</div>
+    <div class="loading-sub">正在高速寫入試算表，請稍候...</div>
   </div>
 
   <!-- 畫面骨架完成後再引入並執行 SDK，確保 0ms 首屏渲染 -->
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script>
-    const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbyo5l5gAE2IcedNUOMHTsh0fjQvFtLyIwRjjkLdlX4kYEtj30krLqIZvKE0rYjRHv1Q/exec";
+    const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbxYo5yPSME1R3Hi70ahqEqx3haac2D3FTDGDGY7BEByNImAOMfq9Ej2eOhq9tGg8fG4/exec";
     const COMPANY_IPS  = ["220.134.112.245", "114.34.60.48"];
     const MANAGERS = ["U76174e2a9654ab2c7b1f037b28cb6c86", "U7fdf4fbd467b9a93a23fac01ed03351b"];
     const LIFF_ID = "2008520938-4018BD8v";
@@ -488,6 +508,8 @@
     const btnApprove = document.getElementById("btnApprove");
     const loadingWrapper = document.getElementById("countdownWrapper");
     const loadingCircle = document.getElementById("circleProgress");
+    const countdownNumberEl = document.getElementById("countdownNumber");
+    const countdownTextEl = document.getElementById("countdownText");
 
     window.userId = "";
     window.userName = "";
@@ -745,8 +767,7 @@
       }
 
       const doFetch = () => {
-        const url = `${API_ENDPOINT}?action=checkRemote&userId=${encodeURIComponent(uid)}` +
-                    (forceRefresh ? "&refresh=1" : "") + `&_t=${Date.now()}`;
+        const url = `${API_ENDPOINT}?action=checkRemote&userId=${encodeURIComponent(uid)}&refresh=1&_t=${Date.now()}`;
         return fetchJson(url, {}, 10000);
       };
 
@@ -883,11 +904,13 @@
       }
     });
 
-    // ====== 60fps 漸近式圓圈進度（永遠不卡 90%，90ms 順滑滿圈收尾） ======
+    // ====== 60fps 漸近式進度圈 + 中央 3→2→1 倒數數字 ======
     function startLoading(status) {
       loadingWrapper.style.display = "flex";
       loadingWrapper.style.opacity = "1";
-      document.getElementById("countdownText").textContent = status === "上班" ? "上班打卡中..." : "下班打卡中...";
+      countdownTextEl.textContent = status === "上班" ? "上班打卡處理中" : "下班打卡處理中";
+      countdownNumberEl.textContent = "3";
+
       const radius = 50;
       const circumference = 2 * Math.PI * radius;
       loadingCircle.style.strokeDasharray = circumference;
@@ -896,6 +919,7 @@
 
       const startTime = performance.now();
       let currentProgress = 0;
+      let lastSec = 3;
       let rafId = 0;
       let stopped = false;
 
@@ -904,6 +928,13 @@
         const elapsed = now - startTime;
         currentProgress = 0.96 * (1 - Math.exp(-elapsed / 900));
         loadingCircle.style.strokeDashoffset = circumference * (1 - currentProgress);
+
+        const sec = Math.max(0, 3 - Math.floor(elapsed / 1000));
+        if (sec !== lastSec) {
+          lastSec = sec;
+          countdownNumberEl.textContent = String(sec);
+        }
+
         rafId = requestAnimationFrame(tick);
       }
       rafId = requestAnimationFrame(tick);
@@ -1026,7 +1057,7 @@
       updateTodayRecords(true);
     }
 
-    // ====== LIFF 初始化與權限預檢（加上 2 秒保護避免卡死） ======
+    // ====== LIFF 初始化與權限預檢 ======
     async function initLiffOnce() {
       if (typeof liff === "undefined") {
         throw new Error("LIFF SDK 未載入");
