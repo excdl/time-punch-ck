@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>智能打卡系統（測試版）</title>
+  <title>智能打卡系統</title>
 
   <!-- 預先建立連線，大幅縮短 DNS + TLS 握手時間 -->
   <link rel="preconnect" href="https://1.1.1.1" crossorigin>
@@ -19,25 +19,17 @@
   <link rel="preload" href="https://static.line-scdn.net/liff/edge/2/sdk.js" as="script">
   <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-  <!-- t=0ms：統一設定 GAS 部署網址，建立診斷軌跡，並立刻喚醒 GAS 與搶發權限檢查 -->
+  <!-- t=0ms：統一設定 GAS 部署網址，並立刻喚醒 GAS 與搶發權限檢查 -->
   <script>
     (function() {
-      var api = "https://script.google.com/macros/s/AKfycbwNe4hjwIsCw4UJ5JFtSU-cE7qg4prvDwcVibctybP9uzoGKyJmvz-M1U1DJV8G8G5b/exec";
+      var api = "https://script.google.com/macros/s/AKfycbzs2tOs7XpXMAR1NsUQFXKmZqVvIR2wx4Zba9xIByNdyVYtkS1K8aRAl0MvfMmcsCFX/exec";
       window.__API_ENDPOINT = api;
-      window.__bootTime = performance.now();
-      window.__statusTrace = [];
-      window.__pushTrace = function(msg) {
-        var ms = Math.round(performance.now() - window.__bootTime);
-        window.__statusTrace.push("[" + ms + "ms] " + msg);
-      };
 
       var uid = "";
       try {
         uid = localStorage.getItem("cached_userId") || "";
         if (uid === "undefined" || uid === "null") uid = "";
       } catch (_) {}
-
-      window.__pushTrace("啟動 (cachedUid=" + (uid ? uid.slice(0, 8) + "..." : "無") + ")");
 
       if (uid) {
         window.__earlyRemoteUid = uid;
@@ -46,14 +38,7 @@
           { cache: "no-store" }
         )
           .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-          .then(function(json) {
-            window.__pushTrace("head搶跑回傳: " + JSON.stringify(json));
-            return json;
-          })
-          .catch(function(err) {
-            window.__pushTrace("head搶跑失敗: " + (err && err.message ? err.message : "unknown"));
-            return null;
-          });
+          .catch(function() { return null; });
       } else {
         fetch(api + "?action=ping&_t=" + Date.now(), { cache: "no-store" }).catch(function() {});
       }
@@ -324,17 +309,6 @@
       transform: translateY(-2px);
       box-shadow: 0 6px 15px rgba(0,0,0,0.15);
     }
-    .debug-trigger {
-      text-align: center;
-      font-size: 12px;
-      color: #64748b;
-      padding: 8px 12px;
-      background: rgba(255,255,255,0.65);
-      border: 1px dashed #cbd5e1;
-      border-radius: 10px;
-      cursor: pointer;
-      user-select: none;
-    }
 
     /* SweetAlert 與數字倒數旋轉動畫 */
     .swal2-show { animation-duration: 0.1s !important; }
@@ -459,9 +433,6 @@
 
     <!-- 主管簽核 -->
     <button id="btnApprove">查看 | 簽核</button>
-
-    <!-- 測試版診斷按鈕（上正式版可刪除此行與下方 debugTrigger 事件） -->
-    <div id="debugTrigger" class="debug-trigger">🧪 查看測試診斷紀錄（檢查連線與權限軌跡）</div>
   </div>
 
   <!-- 畫面骨架完成後再引入並執行 SDK，確保 0ms 首屏渲染 -->
@@ -489,7 +460,6 @@
     const todayRecords = document.getElementById("todayRecords");
     const syncBadge    = document.getElementById("syncBadge");
     const btnApprove   = document.getElementById("btnApprove");
-    const debugTrigger = document.getElementById("debugTrigger");
 
     window.userId           = "";
     window.userName         = "";
@@ -515,12 +485,6 @@
     let lastHeaderDateKey     = "";
     let liffProfileConfirmed  = false;
     let firstStatusResolved   = false;
-
-    function pushTrace(msg) {
-      if (typeof window.__pushTrace === "function") {
-        window.__pushTrace(msg);
-      }
-    }
 
     function updateDateTime() {
       const now = new Date();
@@ -770,18 +734,15 @@
         }
       }
 
-      const doFetch = async () => {
+      const doFetch = () => {
         const url = `${API_ENDPOINT}?action=checkRemote&userId=${encodeURIComponent(uid)}` +
                     (forceRefresh ? "&refresh=1" : "") + `&_t=${Date.now()}`;
-        const res = await fetchJson(url, {}, 10000);
-        pushTrace(`checkRemote(${forceRefresh ? "強制" : "一般"}) -> ${JSON.stringify(res)}`);
-        return res;
+        return fetchJson(url, {}, 10000);
       };
 
       try {
         return await doFetch();
       } catch (err) {
-        pushTrace(`checkRemote錯誤重試: ${err.message || err}`);
         await new Promise(r => setTimeout(r, 350));
         return await doFetch();
       }
@@ -843,32 +804,27 @@
         window.areaReady = true;
         statusInfo.textContent = "有效打卡區";
         statusInfo.style.background = "#2ecc71";
-        pushTrace("UI -> 有效打卡區 (公司IP)");
       } else if (allowRemote) {
         clearTimeout(autoRecheckTimer);
         window.areaReady = true;
         statusInfo.textContent = "有效打卡區(異地)";
         statusInfo.style.background = "#2ecc71";
         prewarmGeoLocation();
-        pushTrace("UI -> 有效打卡區(異地)");
       } else if (isCheckError) {
         window.areaReady = false;
         statusInfo.textContent = "權限檢查逾時…";
         statusInfo.style.background = "#e67e22";
         scheduleAutoRecheck(3000);
-        pushTrace("UI -> 權限檢查逾時");
       } else if (!liffProfileConfirmed) {
-        // 尚未經由 LIFF 確認登入帳號前，先暫緩顯示紅色「無效打卡區」，避免舊快取帳號閃紅字
+        // 尚未經由 LIFF 確認登入帳號前，先維持灰色驗證中，避免舊快取帳號閃紅字
         window.areaReady = false;
         statusInfo.textContent = "驗證中…";
         statusInfo.style.background = "#95a5a6";
-        pushTrace("UI -> 驗證中… (暫緩顯示無效，等待LIFF確認)");
       } else {
         window.areaReady = false;
         statusInfo.textContent = "無效打卡區";
         statusInfo.style.background = "#e74c3c";
         scheduleAutoRecheck(15000);
-        pushTrace("UI -> 無效打卡區");
       }
       syncButtonsState();
     }
@@ -877,8 +833,6 @@
       const seq = ++statusReqSeq;
       const ip = await preloadIP(forceRefresh);
       if (seq < statusAppliedSeq) return;
-
-      pushTrace(`IP=${ip || "空"} (公司=${COMPANY_IPS.includes(ip)})`);
 
       const isCompany = COMPANY_IPS.includes(ip);
       if (isCompany) {
@@ -956,47 +910,7 @@
       if (window.userId && !window.isSubmitting) {
         statusInfo.textContent = "重新檢查中…";
         statusInfo.style.background = "#95a5a6";
-        pushTrace("手動點擊狀態列重檢");
         updateStatus(true);
-      }
-    });
-
-    // ====== 測試版診斷視窗 ======
-    debugTrigger.addEventListener("click", async () => {
-      await ensureSwal();
-      if (typeof Swal === "undefined") return;
-      const traceLines = (window.__statusTrace || []).map(line => escapeHtml(line)).join("<br>");
-      const res = await Swal.fire({
-        title: "🧪 測試診斷紀錄",
-        html: `
-          <div style="text-align:left;font-size:12px;line-height:1.6;color:#334155;word-break:break-all;">
-            <div><strong>LIFF_ID：</strong>${escapeHtml(LIFF_ID)}</div>
-            <div><strong>GAS API：</strong>${escapeHtml(API_ENDPOINT.slice(0, 62))}...</div>
-            <div><strong>目前 IP：</strong>${escapeHtml(window.currentIP || "未取得")}</div>
-            <div><strong>目前 userId：</strong>${escapeHtml(window.userId || "未取得")}</div>
-            <div><strong>異地權限(allowRemote)：</strong>${window.allowRemote ? "true" : "false"}</div>
-            <hr style="border:none;border-top:1px solid #e2e8f0;margin:8px 0;">
-            <div style="font-weight:bold;margin-bottom:4px;">執行軌跡：</div>
-            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px;max-height:200px;overflow-y:auto;font-family:monospace;">
-              ${traceLines || "尚無紀錄"}
-            </div>
-          </div>
-        `,
-        showDenyButton: true,
-        confirmButtonText: "關閉",
-        denyButtonText: "清除本地快取並重整",
-        customClass: { popup: "custom-swal-popup" }
-      });
-
-      if (res.isDenied) {
-        try {
-          localStorage.removeItem("cached_userId");
-          localStorage.removeItem("cached_userName");
-          localStorage.removeItem("cached_pictureUrl");
-          localStorage.removeItem(RECORDS_CACHE_KEY);
-          sessionStorage.clear();
-        } catch (_) {}
-        location.replace(location.origin + location.pathname);
       }
     });
 
@@ -1515,7 +1429,6 @@
         const now = Date.now();
         if (now - lastVisibilityCheckTs > 3000) {
           lastVisibilityCheckTs = now;
-          pushTrace("頁面切回前景，觸發強制重檢");
           updateStatus(true);
         }
       } else {
@@ -1524,7 +1437,6 @@
     });
     window.addEventListener("online", () => {
       if (window.userId && !window.isSubmitting) {
-        pushTrace("網路恢復連線，觸發強制重檢");
         updateStatus(true);
       }
     });
@@ -1550,13 +1462,11 @@
         try {
           await initLiffOnce();
           if (!liff.isLoggedIn()) {
-            pushTrace("尚未登入，跳轉 liff.login()");
             liff.login();
             return false;
           }
 
           window.liffInitFailed = false;
-          pushTrace("LIFF 初始化成功");
 
           if (cachedUid) {
             syncButtonsState();
@@ -1570,8 +1480,6 @@
               const newName = profile.displayName || "使用者";
               const newPic  = profile.pictureUrl || "";
 
-              pushTrace("LIFF 取得 Profile: " + (newUid ? newUid.slice(0, 8) + "..." : "空"));
-
               window.userName = newName;
               userInfo.textContent = `${newName} 您好`;
               setAvatarUI(newPic, newName);
@@ -1583,7 +1491,6 @@
               }
 
               if (newUid && newUid !== cachedUid) {
-                pushTrace("帳號變更 (" + cachedUid.slice(0, 8) + " -> " + newUid.slice(0, 8) + ")，重新檢查");
                 window.userId = newUid;
                 localStorage.setItem("cached_userId", newUid);
                 btnApprove.style.display = MANAGERS.includes(newUid) ? "block" : "none";
@@ -1607,8 +1514,6 @@
           window.userId   = String(profile.userId || "").trim();
           window.userName = profile.displayName || "使用者";
           const picUrl    = profile.pictureUrl || "";
-
-          pushTrace("LIFF 初次取得 Profile: " + (window.userId ? window.userId.slice(0, 8) + "..." : "空"));
 
           userInfo.textContent = `${window.userName} 您好`;
           setAvatarUI(picUrl, window.userName);
@@ -1634,7 +1539,6 @@
           window.liffErrorMessage = (error && (error.message || error.code))
             ? `${error.code ? error.code + ": " : ""}${error.message || ""}`
             : String(error);
-          pushTrace("LIFF 初始化錯誤: " + window.liffErrorMessage);
 
           if (/expired|revoked|401|access token/i.test(window.liffErrorMessage) && !sessionStorage.getItem("liff_auto_relogin")) {
             sessionStorage.setItem("liff_auto_relogin", "1");
