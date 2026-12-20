@@ -1,732 +1,890 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>智能打卡系統</title>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<style>
-:root {
-    --bg-color: #f0f4f8;
-    --card-bg: #ffffff;
-    --text-main: #2c3e50;
-    --text-sub: #7f8c8d;
-    --start-gradient: linear-gradient(135deg, #ff9f43, #ee5253);
-    --end-gradient: linear-gradient(135deg, #3498db, #2980b9);
-    --approve-gradient: linear-gradient(145deg, #8e44ad, #663399);
-}
-* {
-    box-sizing: border-box;
-}
-body {
-    font-family: "Arial", "Noto Sans TC", sans-serif;
-    background: var(--bg-color);
-    margin: 0;
-    padding: 0;
-    display: flex;
-    justify-content: center;
-    color: var(--text-main);
-}
-.app-container {
-    width: 100%;
-    max-width: 480px;
-    min-height: 100vh;
-    background: var(--bg-color);
-    display: flex;
-    flex-direction: column;
-    padding: 16px 16px 32px;
-    gap: 16px;
-}
-.app-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 4px;
-}
-.user-profile-container {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-}
-.user-avatar {
-    width: 46px;
-    height: 46px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #6c5ce7, #a29bfe);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    font-size: 20px;
-    font-weight: bold;
-    box-shadow: 0 4px 10px rgba(108, 92, 231, 0.3);
-    flex-shrink: 0;
-    overflow: hidden;
-}
-.user-profile {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-}
-#userInfo {
-    font-size: 20px;
-    font-weight: bold;
-    color: var(--text-main);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 220px;
-}
-.app-subtitle {
-    font-size: 14px;
-    font-weight: bold;
-    color: var(--text-sub);
-}
-#statusInfo {
-    font-size: 14px;
-    font-weight: bold;
-    color: white;
-    padding: 6px 14px;
-    border-radius: 20px;
-    background: #95a5a6;
-    text-align: center;
-    white-space: nowrap;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-    flex-shrink: 0;
-}
-.dashboard-card {
-    background: var(--card-bg);
-    border-radius: 20px;
-    padding: 24px 20px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 20px;
-    box-shadow: 0 15px 30px rgba(0,0,0,0.15);
-}
-.clock-container {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    background: linear-gradient(145deg, #f8fafc, #edf2f7);
-    padding: 14px 20px;
-    border-radius: 16px;
-    box-shadow: inset 0 2px 5px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.03);
-    border: 1px solid #e2e8f0;
-}
-.time-box {
-    background: #ffffff;
-    padding: 8px 12px;
-    border-radius: 10px;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.05);
-    border: 1px solid #edf2f7;
-}
-#timeHour, #timeMin, #timeSec {
-    font-size: 38px;
-    font-weight: normal;
-    color: var(--text-main);
-    font-family: "Courier New", Courier, monospace;
-    letter-spacing: 1px;
-}
-.time-separator {
-    font-size: 32px;
-    font-weight: normal;
-    color: #a0aec0;
-    padding-bottom: 4px;
-    animation: pulseSeparator 1.5s infinite;
-}
-@keyframes pulseSeparator {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.4; }
-}
-.buttons-container {
-    display: flex;
-    gap: 15px;
-    width: 100%;
-}
-.buttons-container button {
-    flex: 1;
-    padding: 15px 0;
-    font-size: 22px;
-    font-weight: bold;
-    border-radius: 12px;
-    border: none;
-    cursor: pointer;
-    color: white;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-    transition: all 0.2s;
-}
-#btnStart {
-    background: var(--start-gradient);
-}
-#btnEnd {
-    background: var(--end-gradient);
-}
-button:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-    box-shadow: none !important;
-    transform: none !important;
-}
-button:not(:disabled):active {
-    transform: scale(0.97);
-}
-.section-container {
-    background: var(--card-bg);
-    border-radius: 16px;
-    padding: 18px;
-    box-shadow: 0 10px 20px rgba(0,0,0,0.08);
-    border: 1px solid #ddd;
-}
-.section-title {
-    font-size: 16px;
-    font-weight: bold;
-    color: var(--text-main);
-    margin-bottom: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-#todayRecords {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-.record-item {
-    background: #fafafa;
-    border-radius: 10px;
-    padding: 12px 14px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-left: 4px solid #3498db;
-    box-sizing: border-box;
-    font-size: 16px;
-    animation: fadeIn 0.25s ease-in-out;
-}
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-.record-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-.record-status {
-    font-size: 16px;
-    font-weight: bold;
-    color: #2c3e50;
-}
-.record-details {
-    font-size: 12px;
-    color: #7f8c8d;
-}
-.record-time {
-    font-size: 18px;
-    font-weight: bold;
-    color: #2c3e50;
-}
-.badge-makeup {
-    background: #e67e22;
-    color: white;
-    font-size: 11px;
-    padding: 2px 6px;
-    border-radius: 6px;
-    margin-left: 4px;
-    vertical-align: middle;
-}
-.records-empty {
-    text-align: center;
-    color: var(--text-sub);
-    font-size: 15px;
-    padding: 15px 0;
-}
-#btnApprove {
-    padding: 14px 20px;
-    font-size: 18px;
-    font-weight: bold;
-    border-radius: 10px;
-    background: var(--approve-gradient);
-    color: white;
-    display: none;
-    width: 100%;
-    cursor: pointer;
-    border: none;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-    transition: all 0.2s;
-}
-#btnApprove:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 15px rgba(0,0,0,0.15);
-}
-.swal2-popup.custom-swal-popup {
-    border-radius: 20px !important;
-    padding: 24px !important;
-    font-family: "Arial", "Noto Sans TC", sans-serif !important;
-    box-shadow: 0 20px 40px rgba(0,0,0,0.2) !important;
-}
-.swal2-title {
-    font-size: 22px !important;
-    color: #2c3e50 !important;
-    font-weight: bold !important;
-}
-.swal2-html-container {
-    font-size: 16px !important;
-    color: #555 !important;
-}
-.swal2-styled.swal2-confirm {
-    background: linear-gradient(135deg, #3498db, #2980b9) !important;
-    border-radius: 10px !important;
-    font-size: 16px !important;
-    font-weight: bold !important;
-    padding: 10px 24px !important;
-    box-shadow: 0 4px 12px rgba(52,152,219,0.3) !important;
-}
-@media (max-width: 360px) {
-    #timeHour, #timeMin, #timeSec { font-size: 30px; }
-    .time-box { padding: 7px 9px; }
-    .clock-container { padding: 12px 12px; gap: 5px; }
-    #statusInfo { font-size: 12px; padding: 6px 10px; }
-    #userInfo { max-width: 170px; }
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>智能打卡系統</title>
+
+  <!-- 預先建立連線，大幅縮短 DNS + TLS 握手時間 -->
+  <link rel="preconnect" href="https://1.1.1.1" crossorigin>
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://ipv4.icanhazip.com" crossorigin>
+  <link rel="preconnect" href="https://api.ipify.org" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="https://api.line.me">
+
+  <!-- 預先背景下載 LIFF SDK，不阻塞畫面初次繪製 -->
+  <link rel="preload" href="https://static.line-scdn.net/liff/edge/2/sdk.js" as="script">
+  <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+  <!-- t=0ms：統一設定 GAS 部署網址，並立刻喚醒 GAS 與搶發權限檢查 -->
+  <script>
+    (function() {
+      var api = "https://script.google.com/macros/s/AKfycbxUuDvT0e7M3TnM8Y9qw-ZGmja5MR5PsJzf3cjNXedk7Q7RY-ND_liz2aDVrN3tt0w/exec";
+      window.__API_ENDPOINT = api;
+
+      var uid = "";
+      try { uid = localStorage.getItem("cached_userId") || ""; } catch (_) {}
+      if (uid) {
+        window.__earlyRemoteUid = uid;
+        window.__earlyRemotePromise = fetch(
+          api + "?action=checkRemote&userId=" + encodeURIComponent(uid) + "&_t=" + Date.now(),
+          { cache: "no-store" }
+        )
+          .then(function(r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .catch(function() { return null; });
+      } else {
+        fetch(api + "?action=ping&_t=" + Date.now(), { cache: "no-store" }).catch(function() {});
+      }
+    })();
+  </script>
+
+  <style>
+    :root {
+      --bg-color: #f0f4f8;
+      --card-bg: #ffffff;
+      --text-main: #2c3e50;
+      --text-sub: #7f8c8d;
+      --start-gradient: linear-gradient(135deg, #ff9f43, #ee5253);
+      --end-gradient: linear-gradient(135deg, #3498db, #2980b9);
+      --approve-gradient: linear-gradient(145deg, #8e44ad, #663399);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: "Arial", "Noto Sans TC", sans-serif;
+      background: var(--bg-color);
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      color: var(--text-main);
+    }
+    .app-container {
+      width: 100%;
+      max-width: 480px;
+      min-height: 100vh;
+      background: var(--bg-color);
+      display: flex;
+      flex-direction: column;
+      padding: 16px 16px 32px;
+      gap: 16px;
+    }
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 4px;
+    }
+    .user-profile-container {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .user-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #6c5ce7, #a29bfe);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 20px;
+      font-weight: bold;
+      box-shadow: 0 4px 10px rgba(108, 92, 231, 0.3);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .user-profile {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    #userInfo {
+      font-size: 20px;
+      font-weight: bold;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 220px;
+    }
+    .app-subtitle {
+      font-size: 14px;
+      font-weight: bold;
+      color: var(--text-sub);
+    }
+    #statusInfo {
+      font-size: 14px;
+      font-weight: bold;
+      color: white;
+      padding: 6px 14px;
+      border-radius: 20px;
+      background: #95a5a6;
+      text-align: center;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      flex-shrink: 0;
+      transition: background 0.15s;
+      cursor: pointer;
+      user-select: none;
+    }
+    .dashboard-card {
+      background: var(--card-bg);
+      border-radius: 20px;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      box-shadow: 0 15px 30px rgba(0,0,0,0.15);
+    }
+    .clock-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: linear-gradient(145deg, #f8fafc, #edf2f7);
+      padding: 14px 20px;
+      border-radius: 16px;
+      box-shadow: inset 0 2px 5px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.03);
+      border: 1px solid #e2e8f0;
+    }
+    .time-box {
+      background: #ffffff;
+      padding: 8px 12px;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+      border: 1px solid #edf2f7;
+    }
+    #timeHour, #timeMin, #timeSec {
+      font-size: 38px;
+      font-weight: normal;
+      color: var(--text-main);
+      font-family: "Courier New", Courier, monospace;
+      letter-spacing: 1px;
+    }
+    .time-separator {
+      font-size: 32px;
+      font-weight: normal;
+      color: #a0aec0;
+      padding-bottom: 4px;
+      animation: pulseSeparator 1.5s infinite;
+    }
+    @keyframes pulseSeparator {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .buttons-container {
+      display: flex;
+      gap: 15px;
+      width: 100%;
+    }
+    .buttons-container button {
+      flex: 1;
+      padding: 15px 0;
+      font-size: 22px;
+      font-weight: bold;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      color: white;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      transition: transform 0.08s, opacity 0.15s;
+    }
+    #btnStart {
+      background: var(--start-gradient);
+    }
+    #btnEnd {
+      background: var(--end-gradient);
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      box-shadow: none !important;
+      transform: none !important;
+    }
+    button:not(:disabled):active {
+      transform: scale(0.97);
+    }
+    .section-container {
+      background: var(--card-bg);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 10px 20px rgba(0,0,0,0.08);
+      border: 1px solid #ddd;
+    }
+    .section-title {
+      font-size: 16px;
+      font-weight: bold;
+      color: var(--text-main);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+    #todayRecords {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .record-item {
+      background: #fafafa;
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-left: 4px solid #3498db;
+      box-sizing: border-box;
+      font-size: 16px;
+      animation: fadeIn 0.2s ease-in-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .record-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .record-status {
+      font-size: 16px;
+      font-weight: bold;
+      color: #2c3e50;
+    }
+    .record-details {
+      font-size: 12px;
+      color: #7f8c8d;
+    }
+    .record-time {
+      font-size: 18px;
+      font-weight: bold;
+      color: #2c3e50;
+    }
+    .badge-makeup {
+      background: #e67e22;
+      color: white;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+    .records-empty {
+      text-align: center;
+      color: var(--text-sub);
+      font-size: 15px;
+      padding: 15px 0;
+    }
+    #btnApprove {
+      padding: 14px 20px;
+      font-size: 18px;
+      font-weight: bold;
+      border-radius: 10px;
+      background: var(--approve-gradient);
+      color: white;
+      display: none;
+      width: 100%;
+      cursor: pointer;
+      border: none;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      transition: all 0.2s;
+    }
+    #btnApprove:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+    }
+
+    /* SweetAlert 與數字倒數旋轉動畫 */
+    .swal2-show { animation-duration: 0.1s !important; }
+    .swal2-hide { animation-duration: 0.08s !important; }
+    .swal2-popup.custom-swal-popup {
+      border-radius: 20px !important;
+      padding: 24px !important;
+      font-family: "Arial", "Noto Sans TC", sans-serif !important;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.2) !important;
+    }
+    .swal2-title {
+      font-size: 22px !important;
+      color: #2c3e50 !important;
+      font-weight: bold !important;
+    }
+    .swal2-html-container {
+      font-size: 16px !important;
+      color: #555 !important;
+    }
+    .swal2-styled.swal2-confirm {
+      background: linear-gradient(135deg, #3498db, #2980b9) !important;
+      border-radius: 10px !important;
+      font-size: 16px !important;
+      font-weight: bold !important;
+      padding: 10px 24px !important;
+      box-shadow: 0 4px 12px rgba(52,152,219,0.3) !important;
+    }
+    .pro-spin-ring {
+      position: absolute;
+      inset: 0;
+      border: 3px solid transparent;
+      border-top-color: #2563eb;
+      border-right-color: #3b82f6;
+      border-radius: 50%;
+      will-change: transform;
+      animation: proSpin 0.8s linear infinite;
+    }
+    @keyframes proSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .msg-status-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      background: #f1f5f9;
+      color: #475569;
+      line-height: 1.5;
+    }
+    .btn-retry-msg {
+      margin-top: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: bold;
+      color: #fff;
+      background: #e67e22;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .btn-fallback-msg {
+      margin-top: 8px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: bold;
+      color: #fff;
+      background: #06c755;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-block;
+      text-decoration: none;
+    }
+
+    @media (max-width: 360px) {
+      #timeHour, #timeMin, #timeSec { font-size: 30px; }
+      .time-box { padding: 7px 9px; }
+      .clock-container { padding: 12px 12px; gap: 5px; }
+      #statusInfo { font-size: 12px; padding: 6px 10px; }
+      #userInfo { max-width: 170px; }
+    }
+  </style>
 </head>
 <body>
-<div class="app-container">
+  <div class="app-container">
     <!-- 頂部資訊列 -->
     <div class="app-header">
-        <div class="user-profile-container">
-            <div class="user-avatar" id="userAvatar">👤</div>
-            <div class="user-profile">
-                <div id="userInfo">載入中...</div>
-                <div class="app-subtitle" id="headerDate">載入日期中...</div>
-            </div>
+      <div class="user-profile-container">
+        <div class="user-avatar" id="userAvatar">👤</div>
+        <div class="user-profile">
+          <div id="userInfo">載入中...</div>
+          <div class="app-subtitle" id="headerDate">載入日期中...</div>
         </div>
-        <div id="statusInfo">檢查中...</div>
+      </div>
+      <div id="statusInfo" title="點擊重新檢查打卡區狀態">初始化中…</div>
     </div>
 
     <!-- 打卡儀表板 -->
     <div class="dashboard-card">
-        <div class="clock-container">
-            <div class="time-box"><span id="timeHour">00</span></div>
-            <span class="time-separator">:</span>
-            <div class="time-box"><span id="timeMin">00</span></div>
-            <span class="time-separator">:</span>
-            <div class="time-box"><span id="timeSec">00</span></div>
-        </div>
-        <div class="buttons-container">
-            <button id="btnStart" disabled>上班</button>
-            <button id="btnEnd" disabled>下班</button>
-        </div>
+      <div class="clock-container">
+        <div class="time-box"><span id="timeHour">00</span></div>
+        <span class="time-separator">:</span>
+        <div class="time-box"><span id="timeMin">00</span></div>
+        <span class="time-separator">:</span>
+        <div class="time-box"><span id="timeSec">00</span></div>
+      </div>
+      <div class="buttons-container">
+        <button id="btnStart" disabled>同步中…</button>
+        <button id="btnEnd" disabled>同步中…</button>
+      </div>
     </div>
 
     <!-- 今日紀錄 -->
     <div class="section-container">
-        <div class="section-title">
-            <span>📋 今日打卡紀錄</span>
-            <span id="syncBadge" style="font-size:12px; color:#7f8c8d; font-weight:normal;"></span>
-        </div>
-        <div id="todayRecords" class="records-empty">正在載入紀錄…</div>
+      <div class="section-title" onclick="refreshTodayRecords()">
+        <span>📋 今日打卡紀錄</span>
+        <span id="syncBadge" style="font-size:12px; color:#7f8c8d; font-weight:normal;">點擊重整</span>
+      </div>
+      <div id="todayRecords" class="records-empty">正在載入紀錄…</div>
     </div>
 
     <!-- 主管簽核 -->
     <button id="btnApprove">查看 | 簽核</button>
-</div>
+  </div>
 
-<script>
-/* =========================================================
-   基本設定
-========================================================= */
-const API_ENDPOINT = "https://script.google.com/macros/s/AKfycbzz6Ha0g6qdHHIbDffHxqISnMpVsraJW5llZ9wYB3lQrlzye8CDBFy7eX6cJYXCT3A/exec";
-const COMPANY_IPS = ["220.134.112.245", "114.34.60.48"];
-const MANAGERS = ["U76174e2a9654ab2c7b1f037b28cb6c86", "U7fdf4fbd467b9a93a23fac01ed03351b"];
-const LIFF_ID = "2008520938-4018BD8v";
+  <!-- 畫面骨架完成後再引入並執行 SDK，確保 0ms 首屏渲染 -->
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <script>
+    const API_ENDPOINT = window.__API_ENDPOINT;
+    const COMPANY_IPS  = ["220.134.112.245", "114.34.60.48", "27.247.0.222"];
+    const MANAGERS     = ["U76174e2a9654ab2c7b1f037b28cb6c86", "U7fdf4fbd467b9a93a23fac01ed03351b"];
+    const LIFF_ID      = "2010795326-ID1oydWL";
 
-/* =========================================================
-   DOM
-========================================================= */
-const userInfo = document.getElementById("userInfo");
-const userAvatar = document.getElementById("userAvatar");
-const statusInfo = document.getElementById("statusInfo");
-const headerDate = document.getElementById("headerDate");
-const btnStart = document.getElementById("btnStart");
-const btnEnd = document.getElementById("btnEnd");
-const todayRecords = document.getElementById("todayRecords");
-const syncBadge = document.getElementById("syncBadge");
-const btnApprove = document.getElementById("btnApprove");
+    const IP_CACHE_KEY      = "myIPData";
+    const RECORDS_CACHE_KEY = "cached_today_records_v2";
+    const IP_TTL_MS         = 60 * 1000;
+    const GEO_TTL_MS        = 60 * 1000;
 
-/* =========================================================
-   全域狀態
-========================================================= */
-window.userReady = false;
-window.allowRemote = false;
-window.userId = "";
-window.userName = "";
-let isClocking = false;
-let cachedGeo = null;
-let cachedGeoAt = 0;
+    const userInfo     = document.getElementById("userInfo");
+    const userAvatar   = document.getElementById("userAvatar");
+    const headerDate   = document.getElementById("headerDate");
+    const statusInfo   = document.getElementById("statusInfo");
+    const timeHour     = document.getElementById("timeHour");
+    const timeMin      = document.getElementById("timeMin");
+    const timeSec      = document.getElementById("timeSec");
+    const btnStart     = document.getElementById("btnStart");
+    const btnEnd       = document.getElementById("btnEnd");
+    const todayRecords = document.getElementById("todayRecords");
+    const syncBadge    = document.getElementById("syncBadge");
+    const btnApprove   = document.getElementById("btnApprove");
 
-/* =========================================================
-   工具函式
-========================================================= */
-function escapeHtml(value) {
-    return String(value ?? "")
+    window.userId          = "";
+    window.userName        = "";
+    window.allowRemote     = false;
+    window.areaReady       = false;
+    window.areaStatusError = false;
+    window.userReady       = false;
+    window.isSubmitting    = false;
+    window.currentIP       = "";
+    window.cachedGeo       = null;
+    window.liffInitialized = false;
+    window.liffInitFailed  = false;
+    window.liffReadyPromise = null;
+    window.swalTimer       = null;
+
+    let ipInflightPromise     = null;
+    let permCheckPromise      = null;
+    let statusReqSeq          = 0;
+    let statusAppliedSeq      = 0;
+    let autoRecheckTimer      = null;
+    let lastVisibilityCheckTs = 0;
+    let lastHeaderDateKey     = "";
+
+    function updateDateTime() {
+      const now = new Date();
+      timeHour.textContent = String(now.getHours()).padStart(2, "0");
+      timeMin.textContent  = String(now.getMinutes()).padStart(2, "0");
+      timeSec.textContent  = String(now.getSeconds()).padStart(2, "0");
+
+      const dateKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+      if (dateKey !== lastHeaderDateKey) {
+        lastHeaderDateKey = dateKey;
+        headerDate.textContent = now.toLocaleDateString("zh-TW", {
+          year: "numeric", month: "long", day: "numeric", weekday: "short"
+        });
+      }
+    }
+    updateDateTime();
+    setInterval(updateDateTime, 1000);
+
+    function syncButtonsState() {
+      if (window.isSubmitting) {
+        btnStart.disabled = true;
+        btnEnd.disabled = true;
+        btnStart.textContent = "處理中...";
+        btnEnd.textContent = "處理中...";
+        window.userReady = false;
+        return;
+      }
+
+      if (window.liffInitFailed) {
+        btnStart.disabled = true;
+        btnEnd.disabled = true;
+        btnStart.textContent = "連線失敗";
+        btnEnd.textContent = "連線失敗";
+        window.userReady = false;
+        return;
+      }
+
+      if (!window.liffInitialized) {
+        btnStart.disabled = true;
+        btnEnd.disabled = true;
+        btnStart.textContent = "連線中…";
+        btnEnd.textContent = "連線中…";
+        window.userReady = false;
+        return;
+      }
+
+      if (window.areaStatusError) {
+        btnStart.disabled = true;
+        btnEnd.disabled = true;
+        btnStart.textContent = "同步中…";
+        btnEnd.textContent = "同步中…";
+        window.userReady = false;
+        return;
+      }
+
+      const unlocked = Boolean(window.userId && window.areaReady);
+      btnStart.disabled = !unlocked;
+      btnEnd.disabled = !unlocked;
+      btnStart.textContent = "上班";
+      btnEnd.textContent = "下班";
+      window.userReady = unlocked;
+    }
+
+    async function ensureSwal() {
+      if (typeof Swal !== "undefined") return true;
+      for (let i = 0; i < 40; i++) {
+        await new Promise(r => setTimeout(r, 50));
+        if (typeof Swal !== "undefined") return true;
+      }
+      return false;
+    }
+
+    function getTodayString() {
+      const d = new Date();
+      return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
-}
-
-function isCompanyIP(ip) {
-    return COMPANY_IPS.includes(String(ip || "").trim());
-}
-
-function getTodayString() {
-    const now = new Date();
-    return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}`;
-}
-
-function updateDateTime() {
-    const now = new Date();
-    document.getElementById("timeHour").textContent = String(now.getHours()).padStart(2, "0");
-    document.getElementById("timeMin").textContent = String(now.getMinutes()).padStart(2, "0");
-    document.getElementById("timeSec").textContent = String(now.getSeconds()).padStart(2, "0");
-    headerDate.textContent = now.toLocaleDateString("zh-TW", {
-        year: "numeric", month: "long", day: "numeric", weekday: "short"
-    });
-}
-setInterval(updateDateTime, 1000);
-updateDateTime();
-
-function setButtonsLock(locked, startText = "上班", endText = "下班") {
-    btnStart.disabled = locked;
-    btnEnd.disabled = locked;
-    btnStart.textContent = startText;
-    btnEnd.textContent = endText;
-    window.userReady = !locked && !!window.userId;
-}
-
-function restoreButtonsState() {
-    const ipNow = sessionStorage.getItem("myIP") || "";
-    const canClock = !!window.userId && (isCompanyIP(ipNow) || window.allowRemote);
-    setButtonsLock(!canClock, "上班", "下班");
-}
-
-async function fetchWithTimeout(url, options = {}, timeout = 8000) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-    try {
-        return await fetch(url, { ...options, signal: controller.signal });
-    } finally {
-        clearTimeout(timer);
     }
-}
 
-/* =========================================================
-   IP 與 GPS 預熱快取
-========================================================= */
-async function preloadIP(forceRefresh = false) {
-    const cache = sessionStorage.getItem("myIP");
-    if (cache && !forceRefresh) return cache;
-    try {
-        const response = await fetchWithTimeout("https://api.ipify.org?format=json", {}, 2000);
-        if (!response.ok) return cache || "";
-        const data = await response.json();
-        const ip = String(data.ip || "").trim();
-        if (ip) sessionStorage.setItem("myIP", ip);
-        return ip || cache || "";
-    } catch (error) {
-        return cache || "";
+    function setAvatarUI(pictureUrl, userName) {
+      if (pictureUrl) {
+        userAvatar.innerHTML = `<img src="${escapeHtml(pictureUrl)}" alt="avatar" style="width:100%;height:100%;object-fit:cover;">`;
+      } else {
+        userAvatar.textContent = (userName || "").charAt(0) || "👤";
+      }
     }
-}
 
-function getGeoLocation() {
-    if (cachedGeo && (Date.now() - cachedGeoAt < 60000)) {
-        return Promise.resolve(cachedGeo);
-    }
-    return new Promise(resolve => {
-        if (!navigator.geolocation) {
-            resolve({ lat: "", lng: "" });
-            return;
+    function getCachedIP(allowExpired = false) {
+      try {
+        const raw = sessionStorage.getItem(IP_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ip && (allowExpired || (Date.now() - parsed.ts) < IP_TTL_MS)) {
+          return parsed.ip;
         }
-        navigator.geolocation.getCurrentPosition(
-            position => {
-                cachedGeo = { lat: position.coords.latitude, lng: position.coords.longitude };
-                cachedGeoAt = Date.now();
-                resolve(cachedGeo);
-            },
-            () => resolve({ lat: "", lng: "" }),
-            { timeout: 2000, enableHighAccuracy: false, maximumAge: 60000 }
-        );
-    });
-}
+      } catch (_) {}
+      return null;
+    }
 
-/* =========================================================
-   本地快取秒開（姓名 + 今日紀錄）
-========================================================= */
-function loadUserFromCache() {
-    const cachedUserId = localStorage.getItem("cached_userId");
-    const cachedUserName = localStorage.getItem("cached_userName");
-    const cachedPictureUrl = localStorage.getItem("cached_pictureUrl");
-    if (cachedUserId) {
+    // ====== 三節點極速 IPv4 競速（1.1.1.1 免 DNS 15~30ms + icanhazip + ipify） ======
+    async function preloadIP(forceRefresh = false) {
+      if (!forceRefresh) {
+        const cached = getCachedIP(false);
+        if (cached) {
+          window.currentIP = cached;
+          return cached;
+        }
+        if (ipInflightPromise) return ipInflightPromise;
+      }
+
+      ipInflightPromise = (async () => {
+        const c1 = new AbortController();
+        const c2 = new AbortController();
+        const c3 = new AbortController();
+        const masterTimeout = setTimeout(() => {
+          c1.abort();
+          c2.abort();
+          c3.abort();
+        }, 2500);
+
+        const ipv4Regex = /^\d{1,3}(\.\d{1,3}){3}$/;
+        const ts = Date.now();
+
+        const fromCloudflare = fetch(`https://1.1.1.1/cdn-cgi/trace?_t=${ts}`, { signal: c1.signal })
+          .then(async res => {
+            if (!res.ok) throw new Error("cf trace HTTP error");
+            const text = await res.text();
+            const match = text.match(/^ip=(.+)$/m);
+            const ip = match ? match[1].trim() : "";
+            if (!ipv4Regex.test(ip)) throw new Error("invalid ipv4");
+            c2.abort();
+            c3.abort();
+            return ip;
+          });
+
+        const fromIcanhaz = fetch(`https://ipv4.icanhazip.com/?_t=${ts}`, { signal: c2.signal, cache: "no-store" })
+          .then(async res => {
+            if (!res.ok) throw new Error("icanhazip HTTP error");
+            const ip = (await res.text()).trim();
+            if (!ipv4Regex.test(ip)) throw new Error("invalid ipv4");
+            c1.abort();
+            c3.abort();
+            return ip;
+          });
+
+        const fromIpify = fetch(`https://api.ipify.org?format=json&_t=${ts}`, { signal: c3.signal, cache: "no-store" })
+          .then(async res => {
+            if (!res.ok) throw new Error("ipify HTTP error");
+            const data = await res.json();
+            const ip = String(data.ip || "").trim();
+            if (!ipv4Regex.test(ip)) throw new Error("invalid ipv4");
+            c1.abort();
+            c2.abort();
+            return ip;
+          });
+
+        try {
+          const ip = await Promise.any([fromCloudflare, fromIcanhaz, fromIpify]);
+          clearTimeout(masterTimeout);
+          window.currentIP = ip;
+          try {
+            sessionStorage.setItem(IP_CACHE_KEY, JSON.stringify({ ip, ts: Date.now() }));
+          } catch (_) {}
+          return ip;
+        } catch (_) {
+          clearTimeout(masterTimeout);
+          const fallback = getCachedIP(true) || "";
+          window.currentIP = fallback;
+          return fallback;
+        } finally {
+          ipInflightPromise = null;
+        }
+      })();
+
+      return ipInflightPromise;
+    }
+
+    function loadUserFromCache() {
+      const cachedUserId     = localStorage.getItem("cached_userId");
+      const cachedUserName   = localStorage.getItem("cached_userName");
+      const cachedPictureUrl = localStorage.getItem("cached_pictureUrl");
+
+      if (cachedUserId) {
         window.userId = cachedUserId;
         window.userName = cachedUserName || "使用者";
         userInfo.textContent = `${window.userName} 您好`;
-        if (cachedPictureUrl) {
-            userAvatar.innerHTML = `<img src="${escapeHtml(cachedPictureUrl)}" alt="avatar" style="width:100%;height:100%;object-fit:cover;">`;
-        } else {
-            userAvatar.textContent = window.userName.charAt(0) || "👤";
-        }
-        if (MANAGERS.includes(window.userId)) {
-            btnApprove.style.display = "block";
-        }
-    }
-    const cachedDate = sessionStorage.getItem("cached_records_date");
-    const cachedRecords = sessionStorage.getItem("cached_today_records");
-    if (cachedRecords && cachedDate === getTodayString()) {
-        try {
-            renderRecords(JSON.parse(cachedRecords));
+        setAvatarUI(cachedPictureUrl, window.userName);
+        btnApprove.style.display = MANAGERS.includes(window.userId) ? "block" : "none";
+      }
+
+      try {
+        const raw = localStorage.getItem(RECORDS_CACHE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.userId === cachedUserId && parsed.date === getTodayString() && Array.isArray(parsed.data)) {
+            renderRecords(parsed.data);
             syncBadge.textContent = "同步中...";
-        } catch (error) {
-            console.warn("解析快取紀錄失敗:", error);
+          }
         }
+      } catch (_) {}
     }
-}
 
-/* =========================================================
-   LIFF 初始化
-========================================================= */
-async function initUser() {
-    await liff.init({ liffId: LIFF_ID });
-    if (!liff.isLoggedIn()) {
-        liff.login();
-        return false;
+    function saveTodayRecordsCache(userId, data) {
+      try {
+        localStorage.setItem(RECORDS_CACHE_KEY, JSON.stringify({
+          userId,
+          date: getTodayString(),
+          data
+        }));
+      } catch (_) {}
     }
-    const profile = await liff.getProfile();
-    window.userId = String(profile.userId || "").trim();
-    window.userName = profile.displayName || "使用者";
-    userInfo.textContent = `${window.userName} 您好`;
-    if (profile.pictureUrl) {
-        userAvatar.innerHTML = `<img src="${escapeHtml(profile.pictureUrl)}" alt="avatar" style="width:100%;height:100%;object-fit:cover;">`;
-        localStorage.setItem("cached_pictureUrl", profile.pictureUrl);
-    } else {
-        userAvatar.textContent = window.userName.charAt(0) || "👤";
+
+    async function fetchJson(url, options = {}, timeoutMs = 10000) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, { ...options, signal: controller.signal, cache: "no-store" });
+        clearTimeout(timeout);
+        const text = await response.text();
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return JSON.parse(text);
+      } catch (error) {
+        clearTimeout(timeout);
+        throw error;
+      }
     }
-    localStorage.setItem("cached_userId", window.userId);
-    localStorage.setItem("cached_userName", window.userName);
-    btnApprove.style.display = MANAGERS.includes(window.userId) ? "block" : "none";
-    return true;
-}
 
-/* =========================================================
-   單一合併請求：同時取得打卡權限 + 今日打卡紀錄
-========================================================= */
-async function fetchInitFromServer(userId) {
-    if (!userId) return null;
-    const date = getTodayString();
-    const url = `${API_ENDPOINT}?action=init&userId=${encodeURIComponent(userId)}&date=${encodeURIComponent(date)}`;
-    const response = await fetchWithTimeout(url, {}, 7000);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await response.json();
-}
+    async function fetchRemotePermission(uid, forceRefresh = false) {
+      if (!forceRefresh && window.__earlyRemoteUid === uid && window.__earlyRemotePromise) {
+        const p = window.__earlyRemotePromise;
+        window.__earlyRemotePromise = null;
+        const earlyRes = await p;
+        if (earlyRes && typeof earlyRes === "object" && "allowed" in earlyRes) {
+          return earlyRes;
+        }
+      }
 
-function applyServerState(ip, serverInitData) {
-    const isCompany = isCompanyIP(ip);
-    if (isCompany) {
+      const doFetch = () => {
+        const url = `${API_ENDPOINT}?action=checkRemote&userId=${encodeURIComponent(uid)}` +
+                    (forceRefresh ? "&refresh=1" : "") + `&_t=${Date.now()}`;
+        return fetchJson(url, {}, 10000);
+      };
+
+      try {
+        return await doFetch();
+      } catch (err) {
+        await new Promise(r => setTimeout(r, 350));
+        return await doFetch();
+      }
+    }
+
+    function prewarmGeoLocation() {
+      if (!navigator.geolocation) return;
+      if (window.cachedGeo && (Date.now() - window.cachedGeo.ts) < GEO_TTL_MS) return;
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          window.cachedGeo = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            ts: Date.now()
+          };
+        },
+        () => {},
+        { timeout: 3000, enableHighAccuracy: false, maximumAge: GEO_TTL_MS }
+      );
+    }
+
+    function getGeoLocation() {
+      if (window.cachedGeo && (Date.now() - window.cachedGeo.ts) < GEO_TTL_MS) {
+        return Promise.resolve({ lat: window.cachedGeo.lat, lng: window.cachedGeo.lng });
+      }
+      return new Promise(resolve => {
+        if (!navigator.geolocation) { resolve({ lat: "", lng: "" }); return; }
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            window.cachedGeo = { lat: pos.coords.latitude, lng: pos.coords.longitude, ts: Date.now() };
+            resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+          },
+          () => resolve({ lat: "", lng: "" }),
+          { timeout: 800, enableHighAccuracy: false, maximumAge: GEO_TTL_MS }
+        );
+      });
+    }
+
+    function scheduleAutoRecheck(delayMs) {
+      clearTimeout(autoRecheckTimer);
+      if (!window.userId || document.visibilityState !== "visible") return;
+      autoRecheckTimer = setTimeout(() => {
+        if (document.visibilityState === "visible" && window.userId && !window.isSubmitting) {
+          updateStatus(true);
+        }
+      }, delayMs);
+    }
+
+    function applyStatusUI(isCompany, allowRemote, isCheckError = false) {
+      if (window.liffInitFailed) {
+        syncButtonsState();
+        return;
+      }
+
+      window.areaStatusError = isCheckError;
+
+      if (isCompany) {
+        clearTimeout(autoRecheckTimer);
+        window.areaReady = true;
         statusInfo.textContent = "有效打卡區";
         statusInfo.style.background = "#2ecc71";
-        window.allowRemote = false;
-        setButtonsLock(false, "上班", "下班");
-    } else if (serverInitData) {
-        const remoteAllowed = serverInitData.allowed === true;
-        window.allowRemote = remoteAllowed;
-        if (remoteAllowed) {
-            statusInfo.textContent = "有效打卡區(異地)";
-            statusInfo.style.background = "#2ecc71";
-            setButtonsLock(false, "上班", "下班");
-            getGeoLocation(); // 背景預熱 GPS
-        } else {
-            statusInfo.textContent = "無效打卡區";
-            statusInfo.style.background = "#e74c3c";
-            setButtonsLock(true, "上班", "下班");
-        }
-    } else {
-        window.allowRemote = false;
-        statusInfo.textContent = "網路檢查失敗";
+      } else if (allowRemote) {
+        clearTimeout(autoRecheckTimer);
+        window.areaReady = true;
+        statusInfo.textContent = "有效打卡區(異地)";
+        statusInfo.style.background = "#2ecc71";
+        prewarmGeoLocation();
+      } else if (isCheckError) {
+        window.areaReady = false;
+        statusInfo.textContent = "權限檢查逾時…";
         statusInfo.style.background = "#e67e22";
-        setButtonsLock(true, "上班", "下班");
+        scheduleAutoRecheck(3000);
+      } else {
+        window.areaReady = false;
+        statusInfo.textContent = "無效打卡區";
+        statusInfo.style.background = "#e74c3c";
+        scheduleAutoRecheck(15000);
+      }
+      syncButtonsState();
     }
 
-    if (serverInitData && Array.isArray(serverInitData.records)) {
-        saveRecordsCache(serverInitData.records);
-        renderRecords(serverInitData.records);
-        syncBadge.textContent = "";
-    }
-}
+    async function updateStatus(forceRefresh = false) {
+      const seq = ++statusReqSeq;
+      const ip = await preloadIP(forceRefresh);
+      if (seq < statusAppliedSeq) return;
 
-/* =========================================================
-   紀錄格式與渲染
-========================================================= */
-function saveRecordsCache(records) {
-    sessionStorage.setItem("cached_records_date", getTodayString());
-    sessionStorage.setItem("cached_today_records", JSON.stringify(records || []));
-}
-
-function fixTimeFormat(t) {
-    if (t === null || t === undefined || t === "") return "00:00:00";
-    if (typeof t === "string" && t.includes(":") && !t.includes("T")) {
-        const parts = t.split(":");
-        while (parts.length < 3) parts.push("00");
-        return parts.slice(0, 3).map(p => String(p).padStart(2, "0")).join(":");
-    }
-    if (typeof t === "string" && t.includes("T")) {
-        const d = new Date(t);
-        if (!isNaN(d.getTime())) return d.toLocaleTimeString("zh-TW", { hour12: false });
-    }
-    if (!isNaN(t)) {
-        const d = new Date((Number(t) - 25569) * 86400 * 1000);
-        if (!isNaN(d.getTime())) return d.toLocaleTimeString("zh-TW", { hour12: false });
-    }
-    return String(t);
-}
-
-function renderRecords(data) {
-    if (!Array.isArray(data) || data.length === 0) {
-        todayRecords.innerHTML = `<div class="records-empty">今日尚無打卡紀錄</div>`;
+      const isCompany = COMPANY_IPS.includes(ip);
+      if (isCompany) {
+        statusAppliedSeq = seq;
+        window.allowRemote = false;
+        applyStatusUI(true, false, false);
         return;
+      }
+
+      if (!window.userId) {
+        window.areaReady = false;
+        window.areaStatusError = false;
+        statusInfo.textContent = "等待 LINE 登入";
+        statusInfo.style.background = "#95a5a6";
+        syncButtonsState();
+        return;
+      }
+
+      let checkError = false;
+      try {
+        const result = await fetchRemotePermission(window.userId, forceRefresh);
+        if (seq < statusAppliedSeq) return;
+        if (!result || typeof result !== "object") throw new Error("invalid response");
+        window.allowRemote = result.allowed === true;
+      } catch (error) {
+        if (seq < statusAppliedSeq) return;
+        checkError = true;
+      }
+
+      statusAppliedSeq = seq;
+      applyStatusUI(false, window.allowRemote, checkError);
     }
-    todayRecords.innerHTML = data.map(record => {
-        const status = String(record.status || "");
-        const color = status === "下班" ? "#2ecc71" : "#3498db";
-        const time = fixTimeFormat(record.time);
-        const ip = String(record.ip || "");
-        const networkLabel = isCompanyIP(ip) ? "公司網路" : "異地打卡";
-        const networkColor = isCompanyIP(ip) ? "#7f8c8d" : "#e67e22";
-        const makeupBadge = record.isMakeup ? `<span class="badge-makeup">待審核</span>` : "";
-        return `
-            <div class="record-item" style="border-left-color:${color};">
-                <div class="record-info">
-                    <div class="record-status">${escapeHtml(status)} ${makeupBadge}</div>
-                    <div class="record-details" style="color:${networkColor};">${networkLabel}</div>
-                </div>
-                <div class="record-time" style="color:${color};">${escapeHtml(time)}</div>
-            </div>
-        `;
-    }).join("");
-}
 
-async function updateTodayRecords() {
-    if (!window.userId) return;
-    try {
-        const date = getTodayString();
-        const url = `${API_ENDPOINT}?action=getToday&userId=${encodeURIComponent(window.userId)}&date=${encodeURIComponent(date)}`;
-        const response = await fetchWithTimeout(url, {}, 6000);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = await response.json();
-        saveRecordsCache(data);
-        renderRecords(data);
-        syncBadge.textContent = "";
-    } catch (error) {
-        syncBadge.textContent = "同步逾時";
-        if (!sessionStorage.getItem("cached_today_records")) {
-            todayRecords.innerHTML = `<div class="records-empty" style="color:#e74c3c;">今日打卡紀錄讀取失敗</div>`;
-        }
+    statusInfo.addEventListener("click", () => {
+      if (window.liffInitFailed) {
+        location.reload();
+        return;
+      }
+      if (window.userId && !window.isSubmitting) {
+        statusInfo.textContent = "重新檢查中…";
+        statusInfo.style.background = "#95a5a6";
+        updateStatus(true);
+      }
+    });
+
+    // ====== 數字倒數讀取中彈窗 (SweetAlert2) ======
+    function clearCountdownTimer() {
+      if (window.swalTimer) {
+        clearInterval(window.swalTimer);
+        window.swalTimer = null;
+      }
     }
-}
 
-/* =========================================================
-   正確回覆 LIFF Flex Message（含環境/權限檢查與欄位防呆）
-========================================================= */
-async function sendSelfMessage(record) {
-    try {
-        if (typeof liff === "undefined" || !liff.isInClient()) {
-            return { sent: false, reason: "非 LINE App 內開啟" };
-        }
-        const ctx = typeof liff.getContext === "function" ? liff.getContext() : null;
-        if (!ctx || !["utou", "room", "group"].includes(ctx.type)) {
-            return { sent: false, reason: `非聊天室開啟環境(${ctx ? ctx.type : "none"})` };
-        }
-        if (liff.permission && typeof liff.permission.getStatus === "function") {
-            const perm = await liff.permission.getStatus("chat_message.write");
-            if (perm && perm.state === "prompt" && typeof liff.permission.requestAll === "function") {
-                await liff.permission.requestAll();
-            } else if (perm && perm.state === "denied") {
-                return { sent: false, reason: "未授權 chat_message.write 權限" };
-            }
-        }
-
-        const safeName = String(record.userName || "員工").trim() || "員工";
-        const safeStatus = String(record.status || "打卡").trim() || "打卡";
-        const safeDate = String(record.date || getTodayString()).trim() || getTodayString();
-        const safeTime = String(record.time || "--:--:--").trim() || "--:--:--";
-        const safeNet = String(record.netType || "公司網路").trim() || "公司網路";
-        const headerColor = safeStatus === "下班" ? "#2ecc71" : "#3498db";
-
-        await liff.sendMessages([{
-            type: "flex",
-            altText: `【打卡通知】${safeStatus}成功 (${safeDate} ${safeTime})`,
-            contents: {
-                type: "bubble",
-                header: {
-                    type: "box",
-                    layout: "vertical",
-                    backgroundColor: headerColor,
-                    paddingAll: "14px",
-                    contents: [{
-                        type: "text",
-                        text: `${safeName} ${safeStatus}打卡成功`,
-                        weight: "bold",
-                        size: "lg",
-                        color: "#ffffff",
-                        wrap: true
-                    }]
-                },
-                body: {
-                    type: "box",
-                    layout: "vertical",
-                    spacing: "sm",
-                    paddingAll: "14px",
-                    contents: [
-                        { type: "text", text: `狀態：${record.isMakeup ? safeStatus + " (補打卡)" : safeStatus}`, size: "md", color: "#2c3e50", wrap: true },
-                        { type: "text", text: `時間：${safeDate} ${safeTime}`, size: "md", color: "#2c3e50", wrap: true },
-                        { type: "text", text: `網路：${safeNet}`, size: "md", color: "#555555", wrap: true }
-                    ]
-                }
-            }
-        }]);
-        return { sent: true };
-    } catch (error) {
-        console.warn("LIFF 訊息發送失敗:", error);
-        return { sent: false, reason: error?.message || "發送失敗" };
-    }
-}
-
-/* =========================================================
-   打卡讀取中彈窗 (SweetAlert2)
-========================================================= */
-function showClockLoading(titleText = "系統打卡處理中") {
-    let countdown = 3;
-    Swal.fire({
+    function showClockLoading(titleText = "系統打卡處理中") {
+      clearCountdownTimer();
+      let countdown = 3;
+      Swal.fire({
         html: `
-            <div style="padding: 20px 10px 10px; text-align: center;">
-                <div style="position: relative; width: 86px; height: 86px; margin: 0 auto 18px;">
-                    <div style="position: absolute; inset: 0; border: 3px solid #f1f5f9; border-radius: 50%;"></div>
-                    <div style="position: absolute; inset: 0; border: 3px solid transparent; border-top-color: #2563eb; border-right-color: #3b82f6; border-radius: 50%; animation: proSpin 0.8s linear infinite;"></div>
-                    <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #1e293b; font-family: monospace;">
-                        <span id="swalCountdown">${countdown}</span>
-                    </div>
-                </div>
-                <h3 style="margin: 0 0 6px; color: #0f172a; font-size: 18px; font-weight: 600;">${escapeHtml(titleText)}</h3>
-                <p style="margin: 0; color: #64748b; font-size: 13px;">正在高速寫入試算表，請稍候...</p>
-                <style>@keyframes proSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }</style>
+          <div style="padding: 20px 10px 10px; text-align: center;">
+            <div style="position: relative; width: 86px; height: 86px; margin: 0 auto 18px;">
+              <div style="position: absolute; inset: 0; border: 3px solid #f1f5f9; border-radius: 50%;"></div>
+              <div class="pro-spin-ring"></div>
+              <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #1e293b; font-family: monospace;">
+                <span id="swalCountdown">${countdown}</span>
+              </div>
             </div>
+            <h3 style="margin: 0 0 6px; color: #0f172a; font-size: 18px; font-weight: 600;">${escapeHtml(titleText)}</h3>
+            <p style="margin: 0; color: #64748b; font-size: 13px;">正在高速寫入試算表，請稍候...</p>
+          </div>
         `,
         showConfirmButton: false,
         allowOutsideClick: false,
@@ -734,216 +892,598 @@ function showClockLoading(titleText = "系統打卡處理中") {
         backdrop: "rgba(15, 23, 42, 0.65)",
         customClass: { popup: "custom-swal-popup" },
         didOpen: () => {
-            window.swalTimer = setInterval(() => {
-                countdown--;
-                const el = document.getElementById("swalCountdown");
-                if (el) el.textContent = countdown > 0 ? countdown : "0";
-                if (countdown <= 0) clearInterval(window.swalTimer);
-            }, 1000);
+          window.swalTimer = setInterval(() => {
+            countdown--;
+            const el = document.getElementById("swalCountdown");
+            if (el) el.textContent = countdown > 0 ? countdown : "0";
+            if (countdown <= 0) clearCountdownTimer();
+          }, 1000);
         },
         willClose: () => {
-            if (window.swalTimer) clearInterval(window.swalTimer);
+          clearCountdownTimer();
         }
-    });
-}
-
-/* =========================================================
-   打卡主程式（直接接收 POST 回傳的 records 更新畫面）
-========================================================= */
-async function performClockIn(status, customDate = "", customTime = "", isMakeup = false) {
-    if (isClocking) return;
-    if (!window.userReady && !isMakeup) {
-        await Swal.fire({
-            icon: "warning",
-            title: "提示",
-            html: "<span style='color:#e67e22;'>目前為無效打卡區，無法打卡！</span>",
-            timer: 1500,
-            showConfirmButton: false,
-            customClass: { popup: "custom-swal-popup" }
-        });
-        return;
+      });
     }
-    if (!window.userId) {
-        await Swal.fire({
+
+    function fixTimeFormat(t) {
+      if (t === null || t === undefined || t === "") return "00:00:00";
+      if (typeof t === "string" && t.includes(":") && !t.includes("T")) {
+        const parts = t.split(":");
+        while (parts.length < 3) parts.push("00");
+        return parts.slice(0, 3).map(v => String(v).padStart(2, "0")).join(":");
+      }
+      if (typeof t === "string" && t.includes("T")) {
+        const d = new Date(t);
+        if (!isNaN(d.getTime())) {
+          return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+        }
+      }
+      if (!isNaN(t)) {
+        const d = new Date((Number(t) - 25569) * 86400 * 1000);
+        if (!isNaN(d.getTime())) {
+          return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+        }
+      }
+      return String(t);
+    }
+
+    function renderRecords(data) {
+      if (!Array.isArray(data) || data.length === 0) {
+        todayRecords.innerHTML = `<div class="records-empty">今日尚無打卡紀錄</div>`;
+        return;
+      }
+      todayRecords.innerHTML = data.map(record => {
+        const status = record.status === "下班" ? "下班" : "上班";
+        const color = status === "下班" ? "#2ecc71" : "#3498db";
+        const time = escapeHtml(fixTimeFormat(record.time));
+        const isCompany = COMPANY_IPS.includes(String(record.ip || "").trim());
+        const networkLabel = isCompany ? "公司網路" : "異地打卡";
+        const networkColor = isCompany ? "#7f8c8d" : "#e67e22";
+        const makeupBadge = record.isMakeup ? `<span class="badge-makeup">待審核</span>` : "";
+
+        return `
+          <div class="record-item" style="border-left-color:${color};">
+            <div class="record-info">
+              <div class="record-status">${status} ${makeupBadge}</div>
+              <div class="record-details" style="color:${networkColor};">${networkLabel}</div>
+            </div>
+            <div class="record-time" style="color:${color};">${time}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function updateTodayRecords(forceRefresh = false) {
+      if (!window.userId) return;
+      try {
+        const date = getTodayString();
+        const url = `${API_ENDPOINT}?action=getToday&userId=${encodeURIComponent(window.userId)}&date=${encodeURIComponent(date)}` +
+                    (forceRefresh ? "&refresh=1" : "") + `&_t=${Date.now()}`;
+        const result = await fetchJson(url, {}, 8000);
+        const data = Array.isArray(result) ? result : (Array.isArray(result.data) ? result.data : []);
+        saveTodayRecordsCache(window.userId, data);
+        renderRecords(data);
+        syncBadge.textContent = "點擊重整";
+      } catch (error) {
+        syncBadge.textContent = "同步逾時";
+        const hasCache = (() => {
+          try {
+            const raw = JSON.parse(localStorage.getItem(RECORDS_CACHE_KEY) || "null");
+            return raw && raw.userId === window.userId && raw.date === getTodayString();
+          } catch (_) { return false; }
+        })();
+        if (!hasCache) {
+          todayRecords.innerHTML = `<div class="records-empty" style="color:#e74c3c;">今日打卡紀錄讀取失敗</div>`;
+        }
+      }
+    }
+
+    function refreshTodayRecords() {
+      syncBadge.textContent = "更新中...";
+      todayRecords.innerHTML = `<div class="records-empty">正在更新紀錄…</div>`;
+      updateTodayRecords(true);
+    }
+
+    // ====== LIFF 初始化與權限預檢（加上 2 秒保護避免卡死） ======
+    async function initLiffOnce() {
+      if (typeof liff === "undefined") {
+        throw new Error("LIFF SDK 未載入");
+      }
+      if (!window.liffInitialized) {
+        try {
+          await liff.init({ liffId: LIFF_ID });
+        } catch (err) {
+          await new Promise(r => setTimeout(r, 200));
+          await liff.init({ liffId: LIFF_ID });
+        }
+        window.liffInitialized = true;
+      }
+      return true;
+    }
+
+    function ensureChatWritePermission() {
+      if (permCheckPromise) return permCheckPromise;
+      permCheckPromise = (async () => {
+        if (typeof liff === "undefined" || !liff.permission || !liff.permission.query) return "unknown";
+        try {
+          const perm = await Promise.race([
+            liff.permission.query("chat_message.write"),
+            new Promise(r => setTimeout(() => r(null), 2000))
+          ]);
+          if (perm && perm.state === "prompt" && liff.permission.requestAll) {
+            await Promise.race([
+              liff.permission.requestAll(),
+              new Promise(r => setTimeout(r, 2000))
+            ]);
+            const recheck = await Promise.race([
+              liff.permission.query("chat_message.write"),
+              new Promise(r => setTimeout(() => r(null), 2000))
+            ]);
+            return recheck ? recheck.state : "unknown";
+          }
+          return perm ? perm.state : "unknown";
+        } catch (_) {
+          return "unknown";
+        } finally {
+          permCheckPromise = null;
+        }
+      })();
+      return permCheckPromise;
+    }
+
+    // ====== LIFF Flex 與純文字降級訊息組裝 ======
+    function buildFlexMessages(record) {
+      const safeName   = String(record.userName || "員工").trim() || "員工";
+      const safeStatus = String(record.status || "打卡").trim() || "打卡";
+      const safeDate   = String(record.date || getTodayString()).trim() || getTodayString();
+      const safeTime   = String(record.time || "00:00:00").trim() || "00:00:00";
+      const safeNet    = String(record.netType || "公司網路").trim() || "公司網路";
+      const headerColor = safeStatus === "下班" ? "#2ecc71" : "#3498db";
+
+      return [{
+        type: "flex",
+        altText: `【打卡通知】${safeStatus}成功 (${safeDate} ${safeTime})`,
+        contents: {
+          type: "bubble",
+          header: {
+            type: "box",
+            layout: "vertical",
+            contents: [
+              { type: "text", text: `${safeName} 已打卡`, weight: "bold", size: "lg", color: "#ffffff", wrap: true }
+            ],
+            backgroundColor: headerColor,
+            paddingAll: "12px"
+          },
+          body: {
+            type: "box",
+            layout: "vertical",
+            spacing: "md",
+            contents: [
+              { type: "text", text: `狀態：${safeStatus}`, size: "md", wrap: true },
+              { type: "text", text: `時間：${safeDate} ${safeTime}`, size: "md", wrap: true },
+              { type: "text", text: `網路：${safeNet}`, size: "md", wrap: true }
+            ]
+          }
+        }
+      }];
+    }
+
+    function buildTextMessages(record) {
+      const safeName   = String(record.userName || "員工").trim() || "員工";
+      const safeStatus = String(record.status || "打卡").trim() || "打卡";
+      const safeDate   = String(record.date || getTodayString()).trim() || getTodayString();
+      const safeTime   = String(record.time || "00:00:00").trim() || "00:00:00";
+      const safeNet    = String(record.netType || "公司網路").trim() || "公司網路";
+      return [{
+        type: "text",
+        text: `【打卡通知】${safeName} 已打卡\n狀態：${safeStatus}\n時間：${safeDate} ${safeTime}\n網路：${safeNet}`
+      }];
+    }
+
+    async function sendSelfMessageWithRetry(record, maxRetries = 3) {
+      try {
+        if (!window.liffInitialized) {
+          if (window.liffReadyPromise) await window.liffReadyPromise;
+          if (!window.liffInitialized) await initLiffOnce();
+        }
+      } catch (err) {
+        return { sent: false, reason: "liff_not_ready", error: err };
+      }
+
+      if (typeof liff === "undefined" || !liff.isInClient()) {
+        return { sent: false, reason: "not_in_client" };
+      }
+
+      if (!liff.isLoggedIn()) {
+        return { sent: false, reason: "not_logged_in" };
+      }
+
+      const ctx = liff.getContext ? liff.getContext() : null;
+      if (!ctx || !["utou", "group", "room"].includes(ctx.type)) {
+        return { sent: false, reason: "no_chat_context", contextType: ctx ? ctx.type : "null" };
+      }
+
+      const messages = buildFlexMessages(record);
+      const retryDelays = [120, 350, 700];
+      let lastErr = null;
+
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          await liff.sendMessages(messages);
+          return { sent: true };
+        } catch (err) {
+          lastErr = err;
+          console.warn(`LINE Flex 訊息第 ${attempt + 1} 次傳送失敗:`, err);
+
+          if (attempt === 0) {
+            const state = await ensureChatWritePermission();
+            if (state === "unavailable") {
+              return { sent: false, reason: "permission_denied", error: err };
+            }
+          }
+
+          if (attempt === maxRetries) {
+            try {
+              await liff.sendMessages(buildTextMessages(record));
+              return { sent: true, fallback: "text" };
+            } catch (textErr) {
+              lastErr = textErr;
+              console.warn("LINE 純文字備援訊息也失敗:", textErr);
+            }
+          } else {
+            const delay = retryDelays[attempt] || 500;
+            await new Promise(r => setTimeout(r, delay));
+          }
+        }
+      }
+
+      return { sent: false, reason: "send_failed", error: lastErr, messages };
+    }
+
+    function bindShareFallback(statusBox, messages) {
+      const shareBtn = document.getElementById("btnFallbackShare");
+      if (!shareBtn) return;
+      shareBtn.onclick = async () => {
+        try {
+          const result = await liff.shareTargetPicker(messages);
+          if (result) {
+            statusBox.style.background = "#ecfdf5";
+            statusBox.style.color = "#047857";
+            statusBox.innerHTML = "✅ 已透過選擇聊天室送出打卡通知";
+            setTimeout(() => { if (typeof Swal !== "undefined" && Swal.isVisible()) Swal.close(); }, 800);
+          }
+        } catch (err) {
+          console.warn("shareTargetPicker 失敗:", err);
+        }
+      };
+    }
+
+    async function showClockResultAndSendMsg(apiData, status, isMakeup, msgRecord, earlyMsgPromise) {
+      await ensureSwal();
+      if (typeof Swal === "undefined") return;
+
+      clearCountdownTimer();
+
+      const messages = buildFlexMessages(msgRecord);
+      const canSharePicker = typeof liff !== "undefined" && window.liffInitialized && liff.isApiAvailable && liff.isApiAvailable("shareTargetPicker");
+      const liffUrl = `https://liff.line.me/${LIFF_ID}`;
+      const timeHtml = `
+        <div style="font-size:16px;margin-top:8px;">
+          <strong>打卡時間：</strong><br>
+          <span style="color:#2980b9;font-size:18px;font-weight:bold;">${escapeHtml(apiData.date || "")} ${escapeHtml(apiData.time || "")}</span>
+        </div>
+      `;
+
+      Swal.fire({
+        icon: "success",
+        title: isMakeup ? "🎉 補打卡成功！" : "🎉 打卡成功！",
+        html: `${timeHtml}<div id="msgSendStatus" class="msg-status-box">⏳ 正在傳送 LINE 打卡通知...</div>`,
+        showConfirmButton: false,
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        backdrop: "rgba(15, 23, 42, 0.55)",
+        customClass: { popup: "custom-swal-popup" }
+      });
+
+      const res = await earlyMsgPromise;
+      if (!Swal.isVisible()) return;
+
+      if (res.sent) {
+        const statusBox = document.getElementById("msgSendStatus");
+        if (statusBox) {
+          statusBox.style.background = "#ecfdf5";
+          statusBox.style.color = "#047857";
+          statusBox.innerHTML = "✅ LINE 打卡通知已送出";
+        }
+        setTimeout(() => { if (Swal.isVisible()) Swal.close(); }, 800);
+        return;
+      }
+
+      let statusBoxHtml = "";
+      let confirmText = "關閉";
+
+      if (res.reason === "not_in_client" || res.reason === "no_chat_context") {
+        confirmText = "確定";
+        statusBoxHtml = `
+          <div id="msgSendStatus" class="msg-status-box" style="background:#fef3c7;color:#92400e;">
+            ℹ️ 目前非從 LINE 聊天室開啟，無法自動回傳至對話<br>
+            ${canSharePicker ? `<button id="btnFallbackShare" class="btn-fallback-msg">📤 選擇聊天室傳送通知</button>` : `<a href="${liffUrl}" class="btn-fallback-msg">💬 於 LINE 開啟</a>`}
+          </div>`;
+      } else if (res.reason === "permission_denied") {
+        statusBoxHtml = `
+          <div id="msgSendStatus" class="msg-status-box" style="background:#fef2f2;color:#b91c1c;">
+            ⚠️ 您尚未允許「傳送訊息至聊天室」權限（打卡已成功記錄）<br>
+            ${canSharePicker ? `<button id="btnFallbackShare" class="btn-fallback-msg">📤 手動選擇聊天室傳送</button>` : ""}
+          </div>`;
+      } else {
+        const errCode = res.error && (res.error.code || res.error.message)
+          ? `（${escapeHtml(res.error.code || res.error.message)}）`
+          : "";
+        statusBoxHtml = `
+          <div id="msgSendStatus" class="msg-status-box" style="background:#fef2f2;color:#b91c1c;">
+            ⚠️ LINE 通知傳送失敗，打卡已成功記錄${errCode}<br>
+            <button id="btnRetryLineMsg" class="btn-retry-msg">重試傳送通知</button>
+            ${canSharePicker ? ` <button id="btnFallbackShare" class="btn-fallback-msg">選擇聊天室傳送</button>` : ""}
+          </div>`;
+      }
+
+      Swal.update({
+        html: `${timeHtml}${statusBoxHtml}`,
+        showConfirmButton: true,
+        confirmButtonText: confirmText,
+        allowOutsideClick: true,
+        allowEscapeKey: true
+      });
+
+      const statusBox = document.getElementById("msgSendStatus");
+      if (!statusBox) return;
+
+      const retryBtn = document.getElementById("btnRetryLineMsg");
+      if (retryBtn) {
+        retryBtn.onclick = async () => {
+          retryBtn.disabled = true;
+          retryBtn.textContent = "傳送中...";
+          const retryRes = await sendSelfMessageWithRetry(msgRecord, 2);
+          if (retryRes.sent) {
+            statusBox.style.background = "#ecfdf5";
+            statusBox.style.color = "#047857";
+            statusBox.innerHTML = "✅ LINE 打卡通知已送出";
+            setTimeout(() => { if (Swal.isVisible()) Swal.close(); }, 800);
+          } else {
+            retryBtn.disabled = false;
+            retryBtn.textContent = "重試傳送通知";
+          }
+        };
+      }
+      bindShareFallback(statusBox, messages);
+    }
+
+    async function performClockIn(status, customDate = "", customTime = "", isMakeup = false) {
+      if (window.isSubmitting) return;
+
+      if (!window.liffInitialized && window.liffReadyPromise) {
+        try { await window.liffReadyPromise; } catch (_) {}
+      }
+
+      if (!window.userId) {
+        await ensureSwal();
+        Swal.fire({ icon: "warning", title: "提示", text: "尚未取得 LINE 使用者資訊，請稍候再試。", confirmButtonText: "確定", customClass: { popup: "custom-swal-popup" } });
+        return;
+      }
+
+      if (!window.userReady && !isMakeup) {
+        await ensureSwal();
+        Swal.fire({ icon: "warning", title: "目前無法打卡", text: "目前為無效打卡區或系統尚未就緒，無法打卡！", confirmButtonText: "確定", customClass: { popup: "custom-swal-popup" } });
+        return;
+      }
+
+      window.isSubmitting = true;
+      syncButtonsState();
+
+      await ensureSwal();
+      if (typeof Swal !== "undefined") {
+        showClockLoading(isMakeup ? "補打卡處理中" : `${status}打卡處理中`);
+      }
+
+      try {
+        const ip = await preloadIP(false);
+        const isCompany = COMPANY_IPS.includes(ip);
+
+        if (!isMakeup && !isCompany && !window.allowRemote) {
+          throw new Error("非公司網路且未授權異地打卡！");
+        }
+
+        let lat = "", lng = "";
+        if (!isMakeup && !isCompany && window.allowRemote) {
+          const geo = await getGeoLocation();
+          lat = geo.lat;
+          lng = geo.lng;
+        }
+
+        const payload = {
+          userId: window.userId,
+          displayName: window.userName,
+          status,
+          ip,
+          lat,
+          lng,
+          customDate,
+          customTime,
+          isMakeup
+        };
+
+        const apiData = await fetchJson(API_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        }, 20000);
+
+        if (!apiData || apiData.success !== true) {
+          throw new Error(apiData?.message || "打卡失敗，請稍後再試");
+        }
+
+        clearCountdownTimer();
+
+        const msgRecord = {
+          userName: window.userName,
+          status,
+          date: apiData.date,
+          time: apiData.time,
+          netType: isMakeup ? "補打卡" : (!isCompany && window.allowRemote ? "異地打卡(GPS)" : "公司網路")
+        };
+        const earlyMsgPromise = sendSelfMessageWithRetry(msgRecord, 3);
+
+        const recordsList = Array.isArray(apiData.todayRecords)
+          ? apiData.todayRecords
+          : (Array.isArray(apiData.records) ? apiData.records : null);
+
+        if (recordsList) {
+          saveTodayRecordsCache(window.userId, recordsList);
+          renderRecords(recordsList);
+          syncBadge.textContent = "點擊重整";
+        } else {
+          updateTodayRecords(true);
+        }
+
+        await showClockResultAndSendMsg(apiData, status, isMakeup, msgRecord, earlyMsgPromise);
+
+      } catch (error) {
+        clearCountdownTimer();
+        await ensureSwal();
+        if (typeof Swal !== "undefined") {
+          Swal.fire({
             icon: "error",
             title: "打卡失敗",
-            text: "尚未取得 LINE 使用者資訊，請重新整理頁面。",
+            html: `<div style="color:#c0392b;font-weight:bold;line-height:1.7;">${escapeHtml(error.message || "網路連線異常")}</div>`,
             confirmButtonText: "確定",
             customClass: { popup: "custom-swal-popup" }
-        });
-        return;
+          });
+        }
+      } finally {
+        window.isSubmitting = false;
+        await updateStatus(false);
+      }
     }
 
-    isClocking = true;
-    setButtonsLock(true, "處理中...", "處理中...");
-    showClockLoading(isMakeup ? "補打卡處理中" : `${status}打卡處理中`);
+    btnStart.onclick = () => { performClockIn("上班"); };
+    btnEnd.onclick = () => { performClockIn("下班"); };
+    btnApprove.onclick = () => {
+      window.location.href = "https://script.google.com/macros/s/AKfycbyxXrvVxfgwrI-SdXM03QEYxEpG-xqyjVQcxdNz1IBK3DtFC-kUFjHhRaNtgXNU-Mdu/exec";
+    };
 
-    let hasFinished = false;
-    const safetyTimer = setTimeout(() => {
-        if (!hasFinished) {
-            hasFinished = true;
-            Swal.close();
-            Swal.fire({
-                icon: "error",
-                title: "網路回應逾時",
-                html: `<span style="color:#c0392b;">伺服器回應較慢，請至下方「今日打卡紀錄」確認是否已打卡成功</span>`,
-                confirmButtonText: "確定",
-                customClass: { popup: "custom-swal-popup" }
-            });
-            isClocking = false;
-            restoreButtonsState();
-            updateTodayRecords();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && window.userId && !window.isSubmitting) {
+        const now = Date.now();
+        if (now - lastVisibilityCheckTs > 3000) {
+          lastVisibilityCheckTs = now;
+          updateStatus(true);
         }
-    }, 12000);
+      } else {
+        clearTimeout(autoRecheckTimer);
+      }
+    });
+    window.addEventListener("online", () => {
+      if (window.userId && !window.isSubmitting) {
+        updateStatus(true);
+      }
+    });
 
-    try {
-        const ip = sessionStorage.getItem("myIP") || "";
-        let lat = "";
-        let lng = "";
-        if (!isMakeup && !isCompanyIP(ip) && window.allowRemote) {
-            const geo = await getGeoLocation();
-            lat = geo.lat;
-            lng = geo.lng;
-        }
+    // ====== 頁面初始化 ======
+    function bootstrap() {
+      statusInfo.textContent = "檢查中...";
+      statusInfo.style.background = "#95a5a6";
+      syncButtonsState();
 
-        const response = await fetchWithTimeout(API_ENDPOINT, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({
-                userId: window.userId,
-                displayName: window.userName,
-                status,
-                ip,
-                lat,
-                lng,
-                customDate,
-                customTime,
-                isMakeup
-            })
-        }, 10000);
+      loadUserFromCache();
 
-        if (hasFinished) return;
-        hasFinished = true;
-        clearTimeout(safetyTimer);
+      const cachedUid = window.userId;
+      let earlyInitPromise = null;
 
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const responseText = await response.text();
-        if (!responseText) throw new Error("伺服器沒有回傳資料");
+      if (cachedUid) {
+        earlyInitPromise = Promise.allSettled([updateStatus(false), updateTodayRecords(false)]);
+      } else {
+        preloadIP(false);
+      }
 
-        let apiData;
+      window.liffReadyPromise = (async () => {
         try {
-            apiData = JSON.parse(responseText);
-        } catch (e) {
-            throw new Error("伺服器回覆格式錯誤");
-        }
+          await initLiffOnce();
+          if (!liff.isLoggedIn()) {
+            liff.login();
+            return false;
+          }
 
-        if (typeof apiData.allowed === "boolean") {
-            window.allowRemote = apiData.allowed;
-        }
+          window.liffInitFailed = false;
 
-        if (Array.isArray(apiData.records)) {
-            saveRecordsCache(apiData.records);
-            renderRecords(apiData.records);
-            syncBadge.textContent = "";
-        }
-
-        Swal.close();
-
-        const message = String(apiData?.message || "");
-        const isSuccess = apiData?.success === true || message.includes("成功") || message.includes("更新");
-        if (isSuccess) {
-            const netType = isMakeup ? "補打卡" : (isCompanyIP(ip) ? "公司網路" : "異地打卡(GPS)");
-            const sendPromise = sendSelfMessage({
-                userName: window.userName,
-                status,
-                date: apiData.date,
-                time: apiData.time,
-                netType,
-                isMakeup
-            });
-            const alertPromise = Swal.fire({
-                icon: "success",
-                title: isMakeup ? "🎉 補打卡成功！" : "🎉 打卡成功！",
-                html: `<div style="font-size:16px;margin-top:8px;"><strong>打卡時間：</strong><br><span style="color:#2980b9;font-size:18px;font-weight:bold;">${escapeHtml(apiData.date || "")} ${escapeHtml(apiData.time || "")}</span></div>`,
-                showConfirmButton: false,
-                timer: 1600,
-                backdrop: "rgba(0,0,0,0.5)",
-                customClass: { popup: "custom-swal-popup" }
-            });
-            const [msgRes] = await Promise.all([sendPromise, alertPromise]);
-            if (msgRes && !msgRes.sent && typeof liff !== "undefined" && liff.isInClient()) {
-                console.info("LIFF 訊息未送出原因:", msgRes.reason);
+          if (cachedUid) {
+            syncButtonsState();
+            if (liff.isInClient()) {
+              ensureChatWritePermission().catch(() => {});
             }
-        } else {
-            await Swal.fire({
-                icon: "error",
-                title: "打卡提示",
-                html: `<span style="color:#c0392b;">${escapeHtml(message || "打卡失敗，請檢查網路！")}</span>`,
-                confirmButtonText: "確定",
-                customClass: { popup: "custom-swal-popup" }
-            });
-        }
 
-        if (!Array.isArray(apiData.records)) {
-            await updateTodayRecords();
+            liff.getProfile().then(async profile => {
+              const newUid  = profile.userId;
+              const newName = profile.displayName || "使用者";
+              const newPic  = profile.pictureUrl || "";
+
+              window.userName = newName;
+              userInfo.textContent = `${newName} 您好`;
+              setAvatarUI(newPic, newName);
+              localStorage.setItem("cached_userName", newName);
+              if (newPic) {
+                localStorage.setItem("cached_pictureUrl", newPic);
+              } else {
+                localStorage.removeItem("cached_pictureUrl");
+              }
+
+              if (newUid !== cachedUid) {
+                window.userId = newUid;
+                localStorage.setItem("cached_userId", newUid);
+                btnApprove.style.display = MANAGERS.includes(newUid) ? "block" : "none";
+                await Promise.allSettled([updateStatus(true), updateTodayRecords(true)]);
+              }
+            }).catch(() => {});
+
+            if (earlyInitPromise) await earlyInitPromise;
+            return true;
+          }
+
+          const profile = await liff.getProfile();
+          window.userId   = profile.userId;
+          window.userName = profile.displayName || "使用者";
+          const picUrl    = profile.pictureUrl || "";
+
+          userInfo.textContent = `${window.userName} 您好`;
+          setAvatarUI(picUrl, window.userName);
+          localStorage.setItem("cached_userId", window.userId);
+          localStorage.setItem("cached_userName", window.userName);
+          if (picUrl) {
+            localStorage.setItem("cached_pictureUrl", picUrl);
+          } else {
+            localStorage.removeItem("cached_pictureUrl");
+          }
+          btnApprove.style.display = MANAGERS.includes(window.userId) ? "block" : "none";
+
+          if (liff.isInClient()) {
+            ensureChatWritePermission().catch(() => {});
+          }
+
+          syncButtonsState();
+          await Promise.allSettled([updateStatus(false), updateTodayRecords(false)]);
+          return true;
+        } catch (error) {
+          console.error("LIFF init error:", error);
+          window.liffInitFailed = true;
+          statusInfo.textContent = "LINE 失敗(重試)";
+          statusInfo.style.background = "#e74c3c";
+          syncButtonsState();
+          return false;
         }
-    } catch (error) {
-        if (hasFinished) return;
-        hasFinished = true;
-        clearTimeout(safetyTimer);
-        Swal.close();
-        await Swal.fire({
-            icon: "error",
-            title: "打卡連線異常",
-            html: `<span style="color:#c0392b;">${escapeHtml(error?.message || "網路連線異常，請檢查今日紀錄")}</span>`,
-            confirmButtonText: "確定",
-            customClass: { popup: "custom-swal-popup" }
-        });
-        await updateTodayRecords();
-    } finally {
-        isClocking = false;
-        restoreButtonsState();
+      })();
     }
-}
 
-/* =========================================================
-   極速併發初始化
-========================================================= */
-window.addEventListener("load", async () => {
-    statusInfo.textContent = "檢查中...";
-    statusInfo.style.background = "#95a5a6";
-    setButtonsLock(true, "同步中...", "同步中...");
-    loadUserFromCache();
-
-    const cachedId = window.userId;
-    try {
-        const initServerPromise = cachedId ? fetchInitFromServer(cachedId).catch(() => null) : Promise.resolve(null);
-        const [loggedIn, ip, preInitData] = await Promise.all([initUser(), preloadIP(), initServerPromise]);
-        if (!loggedIn) return;
-
-        let finalInitData = preInitData;
-        if (!cachedId || (window.userId && window.userId !== cachedId) || !finalInitData) {
-            finalInitData = await fetchInitFromServer(window.userId).catch(() => null);
-        }
-        applyServerState(ip, finalInitData);
-    } catch (error) {
-        console.error("初始化失敗:", error);
-        if (!window.userId) userInfo.textContent = "初始化失敗";
-        statusInfo.textContent = "初始化失敗";
-        statusInfo.style.background = "#e74c3c";
-        setButtonsLock(true, "上班", "下班");
-    }
-});
-
-/* =========================================================
-   按鈕事件
-========================================================= */
-btnStart.addEventListener("click", () => performClockIn("上班"));
-btnEnd.addEventListener("click", () => performClockIn("下班"));
-btnApprove.addEventListener("click", () => {
-    window.location.href = "https://script.google.com/macros/s/AKfycbyxXrvVxfgwrI-SdXM03QEYxEpG-xqyjVQcxdNz1IBK3DtFC-kUFjHhRaNtgXNU-Mdu/exec";
-});
-</script>
+    bootstrap();
+  </script>
 </body>
 </html>
 
