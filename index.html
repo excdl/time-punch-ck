@@ -19,15 +19,18 @@
   <link rel="preload" href="https://static.line-scdn.net/liff/edge/2/sdk.js" as="script">
   <script defer src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-  <!-- t=0ms：統一設定 GAS 部署網址，並立刻喚醒 GAS 與搶發權限檢查 -->
+  <!-- t=0ms：統一設定 GAS 部署網址與系統專屬快取前綴，並立刻喚醒 GAS 與搶發權限檢查 -->
   <script>
     (function() {
       var api = "https://script.google.com/macros/s/AKfycbzs2tOs7XpXMAR1NsUQFXKmZqVvIR2wx4Zba9xIByNdyVYtkS1K8aRAl0MvfMmcsCFX/exec";
+      var liffId = "2008520938-4018BD8v";
       window.__API_ENDPOINT = api;
+      window.__LIFF_ID = liffId;
+      window.__CACHE_PREFIX = "clock_" + liffId + "_";
 
       var uid = "";
       try {
-        uid = localStorage.getItem("cached_userId") || "";
+        uid = localStorage.getItem(window.__CACHE_PREFIX + "userId") || "";
         if (uid === "undefined" || uid === "null") uid = "";
       } catch (_) {}
 
@@ -310,7 +313,7 @@
       box-shadow: 0 6px 15px rgba(0,0,0,0.15);
     }
 
-    /* SweetAlert 與數字倒數旋轉動畫 */
+    /* SweetAlert 與純 GPU 等速旋轉數字倒數 */
     .swal2-show { animation-duration: 0.1s !important; }
     .swal2-hide { animation-duration: 0.08s !important; }
     .swal2-popup.custom-swal-popup {
@@ -318,6 +321,13 @@
       padding: 24px !important;
       font-family: "Arial", "Noto Sans TC", sans-serif !important;
       box-shadow: 0 20px 40px rgba(0,0,0,0.2) !important;
+    }
+    .swal2-popup.loading-swal-popup.swal2-show {
+      animation: loadingFadeIn 0.12s ease-out !important;
+    }
+    @keyframes loadingFadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
     }
     .swal2-title {
       font-size: 22px !important;
@@ -336,19 +346,47 @@
       padding: 10px 24px !important;
       box-shadow: 0 4px 12px rgba(52,152,219,0.3) !important;
     }
+    .pro-spin-box {
+      position: relative;
+      width: 86px;
+      height: 86px;
+      margin: 0 auto 18px;
+      contain: strict;
+    }
+    .pro-spin-track {
+      position: absolute;
+      inset: 0;
+      border: 4px solid #f1f5f9;
+      border-radius: 50%;
+    }
     .pro-spin-ring {
       position: absolute;
       inset: 0;
-      border: 3px solid transparent;
+      border: 4px solid transparent;
       border-top-color: #2563eb;
       border-right-color: #3b82f6;
       border-radius: 50%;
       will-change: transform;
-      animation: proSpin 0.8s linear infinite;
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      animation: proSpin 0.85s linear infinite;
+    }
+    .pro-spin-num {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      font-weight: 700;
+      color: #1e293b;
+      font-family: monospace;
+      font-variant-numeric: tabular-nums;
+      contain: layout style;
     }
     @keyframes proSpin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
+      from { transform: translate3d(0, 0, 0) rotate(0deg); }
+      to   { transform: translate3d(0, 0, 0) rotate(360deg); }
     }
     .msg-status-box {
       margin-top: 12px;
@@ -439,12 +477,13 @@
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <script>
     const API_ENDPOINT = window.__API_ENDPOINT;
+    const LIFF_ID      = window.__LIFF_ID;
+    const CACHE_PREFIX = window.__CACHE_PREFIX;
     const COMPANY_IPS  = ["220.134.112.245", "114.34.60.48"];
     const MANAGERS     = ["U76174e2a9654ab2c7b1f037b28cb6c86", "U7fdf4fbd467b9a93a23fac01ed03351b"];
-    const LIFF_ID      = "2008520938-4018BD8v";
 
     const IP_CACHE_KEY      = "myIPData";
-    const RECORDS_CACHE_KEY = "cached_today_records_v2";
+    const RECORDS_CACHE_KEY = CACHE_PREFIX + "today_records_v2";
     const IP_TTL_MS         = 60 * 1000;
     const GEO_TTL_MS        = 60 * 1000;
 
@@ -670,14 +709,14 @@
     }
 
     function loadUserFromCache() {
-      let cachedUserId = localStorage.getItem("cached_userId");
+      let cachedUserId = localStorage.getItem(CACHE_PREFIX + "userId");
       if (cachedUserId === "undefined" || cachedUserId === "null") {
-        localStorage.removeItem("cached_userId");
+        localStorage.removeItem(CACHE_PREFIX + "userId");
         cachedUserId = null;
       }
 
-      const cachedUserName   = localStorage.getItem("cached_userName");
-      const cachedPictureUrl = localStorage.getItem("cached_pictureUrl");
+      const cachedUserName   = localStorage.getItem(CACHE_PREFIX + "userName");
+      const cachedPictureUrl = localStorage.getItem(CACHE_PREFIX + "pictureUrl");
 
       if (cachedUserId) {
         window.userId = cachedUserId;
@@ -816,7 +855,6 @@
         statusInfo.style.background = "#e67e22";
         scheduleAutoRecheck(3000);
       } else if (!liffProfileConfirmed) {
-        // 尚未經由 LIFF 確認登入帳號前，先維持灰色驗證中，避免舊快取帳號閃紅字
         window.areaReady = false;
         statusInfo.textContent = "驗證中…";
         statusInfo.style.background = "#95a5a6";
@@ -894,9 +932,9 @@
                 liff.logout();
               }
             } catch (_) {}
-            localStorage.removeItem("cached_userId");
-            localStorage.removeItem("cached_userName");
-            localStorage.removeItem("cached_pictureUrl");
+            localStorage.removeItem(CACHE_PREFIX + "userId");
+            localStorage.removeItem(CACHE_PREFIX + "userName");
+            localStorage.removeItem(CACHE_PREFIX + "pictureUrl");
             location.replace(location.origin + location.pathname);
           } else if (result.isDenied) {
             location.reload();
@@ -914,7 +952,7 @@
       }
     });
 
-    // ====== 數字倒數讀取中彈窗 (SweetAlert2) ======
+    // ====== 數字倒數讀取中彈窗（純 GPU 等速旋轉 + 數字等寬隔離） ======
     function clearCountdownTimer() {
       if (window.swalTimer) {
         clearInterval(window.swalTimer);
@@ -928,12 +966,10 @@
       Swal.fire({
         html: `
           <div style="padding: 20px 10px 10px; text-align: center;">
-            <div style="position: relative; width: 86px; height: 86px; margin: 0 auto 18px;">
-              <div style="position: absolute; inset: 0; border: 3px solid #f1f5f9; border-radius: 50%;"></div>
+            <div class="pro-spin-box">
+              <div class="pro-spin-track"></div>
               <div class="pro-spin-ring"></div>
-              <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 700; color: #1e293b; font-family: monospace;">
-                <span id="swalCountdown">${countdown}</span>
-              </div>
+              <div class="pro-spin-num"><span id="swalCountdown">${countdown}</span></div>
             </div>
             <h3 style="margin: 0 0 6px; color: #0f172a; font-size: 18px; font-weight: 600;">${escapeHtml(titleText)}</h3>
             <p style="margin: 0; color: #64748b; font-size: 13px;">正在高速寫入試算表，請稍候...</p>
@@ -943,7 +979,7 @@
         allowOutsideClick: false,
         allowEscapeKey: false,
         backdrop: "rgba(15, 23, 42, 0.65)",
-        customClass: { popup: "custom-swal-popup" },
+        customClass: { popup: "custom-swal-popup loading-swal-popup" },
         didOpen: () => {
           window.swalTimer = setInterval(() => {
             countdown--;
@@ -1483,16 +1519,16 @@
               window.userName = newName;
               userInfo.textContent = `${newName} 您好`;
               setAvatarUI(newPic, newName);
-              localStorage.setItem("cached_userName", newName);
+              localStorage.setItem(CACHE_PREFIX + "userName", newName);
               if (newPic) {
-                localStorage.setItem("cached_pictureUrl", newPic);
+                localStorage.setItem(CACHE_PREFIX + "pictureUrl", newPic);
               } else {
-                localStorage.removeItem("cached_pictureUrl");
+                localStorage.removeItem(CACHE_PREFIX + "pictureUrl");
               }
 
               if (newUid && newUid !== cachedUid) {
                 window.userId = newUid;
-                localStorage.setItem("cached_userId", newUid);
+                localStorage.setItem(CACHE_PREFIX + "userId", newUid);
                 btnApprove.style.display = MANAGERS.includes(newUid) ? "block" : "none";
                 await Promise.allSettled([updateStatus(true), updateTodayRecords(true)]);
               } else if (firstStatusResolved && !window.areaReady && !COMPANY_IPS.includes(window.currentIP)) {
@@ -1517,12 +1553,12 @@
 
           userInfo.textContent = `${window.userName} 您好`;
           setAvatarUI(picUrl, window.userName);
-          localStorage.setItem("cached_userId", window.userId);
-          localStorage.setItem("cached_userName", window.userName);
+          localStorage.setItem(CACHE_PREFIX + "userId", window.userId);
+          localStorage.setItem(CACHE_PREFIX + "userName", window.userName);
           if (picUrl) {
-            localStorage.setItem("cached_pictureUrl", picUrl);
+            localStorage.setItem(CACHE_PREFIX + "pictureUrl", picUrl);
           } else {
-            localStorage.removeItem("cached_pictureUrl");
+            localStorage.removeItem(CACHE_PREFIX + "pictureUrl");
           }
           btnApprove.style.display = MANAGERS.includes(window.userId) ? "block" : "none";
 
